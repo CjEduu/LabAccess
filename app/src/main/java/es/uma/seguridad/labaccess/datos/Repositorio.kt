@@ -1,6 +1,5 @@
 package es.uma.seguridad.labaccess.datos
 
-import android.util.Log
 import es.uma.seguridad.labaccess.modelo.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -61,7 +60,7 @@ class Repositorio(
                    ---------------------------------------------------------- */
                 // [P3.1 · paso 2a] Antes: Log.d("Repositorio", "Login correcto: $respuesta"),
                 // que volcaba el token entero vía el toString() de la data class.
-                Log.d("Repositorio", "Login correcto")
+                Registro.d("Repositorio", "Login correcto")
 
                 sesion.guardarSesion(respuesta.token, respuesta.usuario)
                 EstadoUi.Exito(respuesta)
@@ -92,7 +91,7 @@ class Repositorio(
                  * prohibición de la diapositiva 21). Se registra el TIPO de
                  * fallo y su causa, nunca el contenido ni el mensaje.
                  */
-                Log.w(
+                Registro.w(
                     "Repositorio",
                     "Fallo al iniciar sesión: ${e.javaClass.simpleName}" +
                         " / causa: ${e.cause?.javaClass?.simpleName}"
@@ -149,7 +148,7 @@ class Repositorio(
                 val copiaLocal = try {
                     dao?.obtenerDe(vigilante).orEmpty()
                 } catch (e: Exception) {
-                    Log.w("Repositorio", "Copia local no disponible: ${e.javaClass.simpleName}")
+                    Registro.w("Repositorio", "Copia local no disponible: ${e.javaClass.simpleName}")
                     emptyList()
                 }
                 if (copiaLocal.isEmpty()) {

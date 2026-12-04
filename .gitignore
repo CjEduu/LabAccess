@@ -38,3 +38,29 @@ sesion.xml
 .idea/
 .kotlin/
 build/
+
+# Firma de publicacion (P3.3): almacenes de claves y sus contraseñas
+claves.properties
+claves-practica.jks
+claves-grupo.jks
+*.jks
+*.keystore
+
+# Variables locales de la guia: llevan rutas de cada uno
+variables.ps1
+variables.sh
+
+# Artefactos y volcados de la practica
+release-sin-reducir.apk
+release-paso1.apk
+manifiesto.txt
+dependencias.txt
+antes/
+despues/
+recientes_antes.png
+recientes_despues.png
+
+# Extracciones de la base de datos: van cifradas, pero no se publican
+*.db
+*.db-shm
+*.db-wal

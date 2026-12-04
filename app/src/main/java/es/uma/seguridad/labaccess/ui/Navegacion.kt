@@ -56,7 +56,22 @@ fun Navegacion(
                         popUpTo("lista") { inclusive = true }
                     }
                 },
-                onAbrir = { identificador -> navController.navigate("detalle/$identificador") }
+                onAbrir = { identificador -> navController.navigate("detalle/$identificador") },
+                onEscanear = { navController.navigate("escaner") }
+            )
+        }
+
+        // [P3.3] Lector QR: la función que justifica el permiso de cámara.
+        composable("escaner") {
+            PantallaEscaner(
+                onCodigoValido = { identificador ->
+                    // Navegación INTERNA: el QR no lanza ningún Intent. El
+                    // escáner sale de la pila para no volver a leer el mismo código.
+                    navController.navigate("detalle/$identificador") {
+                        popUpTo("escaner") { inclusive = true }
+                    }
+                },
+                onVolver = { navController.popBackStack() }
             )
         }
 
@@ -65,7 +80,13 @@ fun Navegacion(
             arguments = listOf(navArgument("id") { type = NavType.IntType }),
             deepLinks = listOf(navDeepLink { uriPattern = "appsegura://detalle/{id}" })
         ) { entrada ->
-            val id = entrada.arguments?.getInt("id") ?: 0
+            /*
+             * [P3.3 · paso 4] El tipo IntType descarta lo que no es un entero,
+             * pero no el rango: appsegura://detalle/-1 llegaba hasta aquí y se
+             * pedía al servidor. Ahora un identificador no válido ni se pide
+             * ni se escribe en el título.
+             */
+            val id = EntradaExterna.idRegistro(entrada.arguments?.getInt("id") ?: 0)
             PantallaDetalle(
                 id = id,
                 estado = estadoDetalle,

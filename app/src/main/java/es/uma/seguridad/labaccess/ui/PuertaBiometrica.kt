@@ -1,6 +1,6 @@
 package es.uma.seguridad.labaccess.ui
 
-import android.util.Log
+import es.uma.seguridad.labaccess.datos.Registro
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -94,7 +94,7 @@ fun PuertaBiometrica(
                 val cifrador = try {
                     sesion.cifradorParaGuardar()
                 } catch (e: Exception) {
-                    Log.w("PuertaBiometrica", "No se puede crear la clave: ${e.javaClass.simpleName}")
+                    Registro.w("PuertaBiometrica", "No se puede crear la clave: ${e.javaClass.simpleName}")
                     aviso = "Este terminal necesita bloqueo de pantalla y una huella registrada para usar LabAccess."
                     null
                 }

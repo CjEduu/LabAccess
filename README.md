@@ -115,9 +115,13 @@ adb shell am start -a android.intent.action.VIEW -d "appsegura://detalle/2" es.u
 | Autenticación de usuario | Jorge Manuel Gutiérrez Melgar | `datos/Repositorio.kt` (`iniciarSesion`, `cerrarSesion`), `ui/PantallaLogin.kt` | Funciona, sin proteger |
 | Almacenamiento local de datos sensibles | Ignacio Ferrer Téllez | `datos/SesionLocal.kt`, `datos/BaseDatos.kt` | Funciona, en claro |
 | Llamada a una API remota | Eduardo Jiliberto Cañizal | `datos/ApiServicio.kt`, `datos/Repositorio.kt` (`obtenerRegistros`, `obtenerRegistro`) | Funciona, por HTTP |
-| Permiso peligroso justificado | Pablo Cervantes Pardo | `ui/PantallaLista.kt`, `AndroidManifest.xml` | Se solicita y, si se deniega, el resto sigue funcionando. La lectura de códigos QR no está implementada |
+| Permiso peligroso justificado | Pablo Cervantes Pardo | `ui/PantallaEscaner.kt`, `ui/EntradaExterna.kt`, `AndroidManifest.xml` | Lector QR de credenciales (CameraX + ZXing, sin red) desde P3.3. El permiso se pide al abrir el lector; si se deniega, el resto sigue funcionando. El contenido del QR se valida como entrada externa |
 
 ### Documentación
 * [Inventario de datos sensibles](docs/inventario_datos_sensibles.md): tabla de la sección 6.2 de P2.2.
 * [Documento de alcance](docs/Documento_de_Alcance.md): entregable del Bloque II, con la superficie expuesta.
 * [Documento de diseño de seguridad](docs/Documento_de_Diseno_Seguridad.md): entregable del Bloque III, abierto en P3.1.
+* [Inventario de dependencias](docs/inventario_dependencias.md): paso 7 de P3.3.
+
+### Endurecimiento (P3.3)
+La variante de publicación se firma con la configuración `publicacion`, que lee `claves.properties` en la raíz (fuera de git, igual que el `.jks`). Sin ese fichero, o sin el almacén que nombra, `assembleRelease` termina igual y deja `app-release-unsigned.apk`, que no se puede instalar hasta firmarlo. R8 reduce y ofusca toda la aplicación con las reglas de `app/src/main/keepRules/reglas.keep`. El detalle está en el apartado 4 del documento de diseño.

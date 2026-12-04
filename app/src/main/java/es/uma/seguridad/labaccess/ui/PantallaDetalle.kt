@@ -40,11 +40,18 @@ import es.uma.seguridad.labaccess.modelo.*
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaDetalle(
-    id: Int,
+    id: Int?,
     estado: EstadoUi<RegistroAcceso>,
     onCargar: (Int) -> Unit,
     onVolver: () -> Unit
 ) {
+    /*
+     * [P3.3 · paso 5a] Esta es la pantalla que enseña quién entró y cuándo:
+     * no se captura ni aparece en la vista de recientes. Aquí y en la lista,
+     * no en toda la aplicación (acceso, puerta biométrica y lector QR no
+     * muestran datos de terceros).
+     */
+    VentanaSegura()
 
     /*
      * LaunchedEffect lanza la carga UNA vez por cada valor distinto de `id`, y
@@ -57,12 +64,12 @@ fun PantallaDetalle(
      * abra para que la aplicación pida el registro al servidor. Nadie tiene que
      * pulsar nada.
      */
-    LaunchedEffect(id) { onCargar(id) }
+    LaunchedEffect(id) { if (id != null) onCargar(id) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Registro $id") },
+                title = { Text(if (id != null) "Registro $id" else "Registro no válido") },
                 navigationIcon = {
                     TextButton(onClick = onVolver) { Text("Volver") }
                 }
@@ -80,6 +87,13 @@ fun PantallaDetalle(
              * Compara esto con el when de PantallaLogin.kt, que sí tiene un
              * else: allí un estado nuevo pasaría desapercibido.
              */
+            if (id == null) {
+                Text(
+                    text = "Ha ocurrido un error. Inténtalo de nuevo.",
+                    color = MaterialTheme.colorScheme.error
+                )
+                return@Box
+            }
             when (estado) {
                 is EstadoUi.Reposo -> CircularProgressIndicator()
                 is EstadoUi.Cargando -> CircularProgressIndicator()
