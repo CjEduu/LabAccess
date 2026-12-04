@@ -261,7 +261,7 @@ en marcha explicará cómo.
 | Ningún componente innecesario está exportado | Cumplido | Exportados: `MainActivity` (lanzador y enlace profundo, necesarios) y `ProfileInstallReceiver`, que trae `profileinstaller` y exige el permiso `DUMP`, que solo tienen el shell y el sistema. El resto (`InitializationProvider`, `MetadataHolderService` de CameraX, `MultiInstanceInvalidationService` de Room) lleva `exported="false"`. Ver 4.2 |
 | Cada permiso tiene justificación en una frase | Parcial | Ver 4.3. Todos la tienen salvo `ACCESS_NETWORK_STATE`, que entra con CameraX a través de `media3-common` y que ningún código nuestro usa: riesgo asumido hasta la consolidación |
 | El manifiesto fusionado del artefacto se ha revisado entero | Cumplido | `app/build/intermediates/merged_manifest/release/.../AndroidManifest.xml` con `manifest-merger-release-report.txt` para saber de dónde viene cada línea |
-| Las entradas por Intent y enlace profundo se validan y se han probado con datos anómalos | Cumplido | `ui/EntradaExterna.kt` es el único sitio que decide qué es un identificador válido, para el enlace profundo y para el QR. 7 pruebas unitarias (`EntradaExternaTest`) y dos rondas de enlaces anómalos en el emulador sin ningún cierre. Ver 4.4 |
+| Las entradas por Intent y enlace profundo se validan y se han probado con datos anómalos | Cumplido | `ui/EntradaExterna.kt` es el único sitio que decide qué es un identificador válido, para el enlace profundo y para el QR. 6 pruebas unitarias (`EntradaExternaTest.kt`) y dos rondas de enlaces anómalos en el emulador sin ningún cierre. Ver 4.4 |
 | Ningún componente reenvía Intents sin comprobar destino | Cumplido | La aplicación no reenvía ningún Intent recibido. El único que crea es `ACTION_APPLICATION_DETAILS_SETTINGS` con `package:` de la propia aplicación (lector QR, si el permiso se denegó para siempre). El QR no lanza Intents: navega dentro del grafo |
 | Los testigos de acción son inmutables y con destino explícito | No aplica | No hay ningún `PendingIntent` en el código (`grep -rn PendingIntent app/src/main/java` vacío): ni notificaciones, ni alarmas, ni widgets |
 | Las copias de seguridad están controladas, en las dos versiones de las reglas | Cumplido | `allowBackup="false"` y todo excluido en `data_extraction_rules.xml` (Android 12+) y `backup_rules.xml` (11 y anteriores). Ver 2.4 |
@@ -318,8 +318,10 @@ puede imprimir y poner delante de la cámara de la garita. Las dos pasan por
 - **Enlace profundo.** `NavType.IntType` ya descarta lo que no es un entero, pero no el rango: `appsegura://detalle/-1` llegaba al servidor. Ahora `idRegistro()` rechaza todo lo que no sea positivo y la pantalla muestra «Registro no válido» sin hacer ninguna petición.
 - **QR.** Se acepta solo `appsegura://detalle/` seguido de 1 a 9 cifras sin signo ni ceros a la izquierda, comparado entero, con un máximo de 64 caracteres. Cualquier otra cosa (otra URL, otro esquema, texto, números fuera de rango) se descarta sin mostrarla ni registrarla, y el QR no lanza ningún Intent: navega dentro de la aplicación.
 
-Pruebas: 7 pruebas unitarias en `app/src/test/.../EntradaExternaTest.kt`, todas
-correctas, y en el emulador las dos rondas de enlaces del material (un
+Pruebas: 6 pruebas unitarias en `app/src/test/.../EntradaExternaTest.kt`, todas
+correctas: 3 de `EntradaExternaTest` sobre la validación y 3 de `LectorQrTest`,
+que generan un QR, lo decodifican con ZXing y lo pasan por la misma validación.
+Además, en el emulador las dos rondas de enlaces del material (un
 identificador válido, uno inexistente `999999`, `../../etc/passwd`, `-1` y un
 número de 20 cifras) sin ningún cierre; el `-1` ya no aparece en el registro del
 servidor.

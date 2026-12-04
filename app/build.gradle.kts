@@ -45,7 +45,14 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("publicacion")
+            // Solo se firma si hay claves.properties y el almacén que nombra.
+            // Sin ellos (un clon recién hecho) assembleRelease termina igual y
+            // deja app-release-unsigned.apk, que no se puede instalar.
+            if (rootProject.file("claves.properties").exists() &&
+                signingConfigs.getByName("publicacion").storeFile?.exists() == true
+            ) {
+                signingConfig = signingConfigs.getByName("publicacion")
+            }
 
             // [P3.3 · paso 6] Reducción y ofuscación para TODA la aplicación.
             // Venía activada pero limitada a las librerías con packageScope

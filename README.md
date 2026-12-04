@@ -124,4 +124,4 @@ adb shell am start -a android.intent.action.VIEW -d "appsegura://detalle/2" es.u
 * [Inventario de dependencias](docs/inventario_dependencias.md): paso 7 de P3.3.
 
 ### Endurecimiento (P3.3)
-La variante de publicación se firma con la configuración `publicacion`, que lee `claves.properties` en la raíz (fuera de git, igual que el `.jks`). Sin ese fichero el proyecto compila, pero la release sale sin firmar. R8 reduce y ofusca toda la aplicación con las reglas de `app/src/main/keepRules/reglas.keep`. El detalle está en el apartado 4 del documento de diseño.
+La variante de publicación se firma con la configuración `publicacion`, que lee `claves.properties` en la raíz (fuera de git, igual que el `.jks`). Sin ese fichero, o sin el almacén que nombra, `assembleRelease` termina igual y deja `app-release-unsigned.apk`, que no se puede instalar hasta firmarlo. R8 reduce y ofusca toda la aplicación con las reglas de `app/src/main/keepRules/reglas.keep`. El detalle está en el apartado 4 del documento de diseño.
