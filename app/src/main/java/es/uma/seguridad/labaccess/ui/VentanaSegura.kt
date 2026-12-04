@@ -42,24 +42,47 @@ package es.uma.seguridad.labaccess.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.view.Window
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
+import java.util.WeakHashMap
+
+/*
+ * [LabAccess · P3.3] La lista también muestra quién entró y cuándo, así que
+ * VentanaSegura se usa en DOS pantallas (lista y detalle). Con la versión del
+ * material, al pasar de una a otra la pantalla que sale se desmonta DESPUÉS de
+ * que la que entra ponga la marca, y su onDispose la quitaba: el detalle se
+ * quedaba sin FLAG_SECURE. Por eso se cuenta cuántas pantallas la piden en
+ * cada ventana y solo se quita cuando ya no la pide ninguna.
+ */
+private val pantallasSeguras = WeakHashMap<Window, Int>()
 
 @Composable
 fun VentanaSegura() {
     val contexto = LocalContext.current
     DisposableEffect(Unit) {
         val ventana = contexto.actividad()?.window
-        ventana?.setFlags(
-            WindowManager.LayoutParams.FLAG_SECURE,
-            WindowManager.LayoutParams.FLAG_SECURE
-        )
-        // Al salir de la pantalla se quita, para que el resto de la
-        // aplicacion siga permitiendo capturas.
+        if (ventana != null) {
+            pantallasSeguras[ventana] = (pantallasSeguras[ventana] ?: 0) + 1
+            ventana.setFlags(
+                WindowManager.LayoutParams.FLAG_SECURE,
+                WindowManager.LayoutParams.FLAG_SECURE
+            )
+        }
+        // Al salir de la ULTIMA pantalla protegida se quita, para que el
+        // resto de la aplicacion siga permitiendo capturas.
         onDispose {
-            ventana?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            if (ventana != null) {
+                val quedan = (pantallasSeguras[ventana] ?: 1) - 1
+                if (quedan <= 0) {
+                    pantallasSeguras.remove(ventana)
+                    ventana.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    pantallasSeguras[ventana] = quedan
+                }
+            }
         }
     }
 }

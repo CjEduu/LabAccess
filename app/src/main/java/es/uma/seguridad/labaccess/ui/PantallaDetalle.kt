@@ -47,8 +47,9 @@ fun PantallaDetalle(
 ) {
     /*
      * [P3.3 · paso 5a] Esta es la pantalla que enseña quién entró y cuándo:
-     * no se captura ni aparece en la vista de recientes. Sólo aquí, no en
-     * toda la aplicación (el resto no muestra datos de terceros).
+     * no se captura ni aparece en la vista de recientes. Aquí y en la lista,
+     * no en toda la aplicación (acceso, puerta biométrica y lector QR no
+     * muestran datos de terceros).
      */
     VentanaSegura()
 

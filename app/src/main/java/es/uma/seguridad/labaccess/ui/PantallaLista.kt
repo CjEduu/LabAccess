@@ -23,6 +23,12 @@ fun PantallaLista(
     onAbrir: (Int) -> Unit,
     onEscanear: () -> Unit
 ) {
+    /*
+     * [P3.3 · paso 5a] La lista enseña nombre, detalle y hora de cada entrada
+     * a la sala: igual de sensible que el detalle. No se captura ni aparece en
+     * la vista de recientes.
+     */
+    VentanaSegura()
 
     Scaffold(
         topBar = {
