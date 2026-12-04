@@ -95,9 +95,20 @@ object ClienteRed {
          * acuerde no es un control»). Ojo: BASIC seguiría imprimiendo un token
          * que viajase en la URL; en esta API va en cabecera.
          */
-        val registro = HttpLoggingInterceptor().apply {
-            level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC
-                    else HttpLoggingInterceptor.Level.NONE
+        /*
+         * [P3.3 · paso 5b] Con NONE el interceptor seguía dentro del artefacto
+         * publicado y bastaba cambiar una constante para reactivarlo. Ahora en
+         * la release ni siquiera se añade: el registro de red sólo existe en
+         * depuración, y R8 elimina la clase del artefacto.
+         */
+        val constructor = OkHttpClient.Builder()
+
+        if (BuildConfig.DEBUG) {
+            constructor.addInterceptor(
+                HttpLoggingInterceptor().apply {
+                    level = HttpLoggingInterceptor.Level.BASIC
+                }
+            )
         }
 
         /*
@@ -105,8 +116,7 @@ object ClienteRed {
          * Es la idea de la sesión 2.5.4: cuando en P3.2 se añada el anclaje de
          * certificados se tocará sólo aquí, y ninguna pantalla se entera.
          */
-        val cliente = OkHttpClient.Builder()
-            .addInterceptor(registro)
+        val cliente = constructor
             .build()
 
         /*

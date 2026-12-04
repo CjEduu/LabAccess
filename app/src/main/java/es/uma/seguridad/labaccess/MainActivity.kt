@@ -39,6 +39,8 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // [P3.3 · paso 8] Medida de resiliencia: comprueba la firma del artefacto.
+        Resiliencia.comprobar(this)
 
         val sesion = SesionLocal.obtener(applicationContext)
 

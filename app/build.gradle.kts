@@ -1,3 +1,14 @@
+// [P3.3 · paso 1] La firma de publicación se lee de claves.properties, en la
+// raíz del proyecto y fuera de git. Sin ese fichero el proyecto compila igual,
+// pero la release sale sin firmar.
+import java.io.FileInputStream
+import java.util.Properties
+
+val propsClaves = Properties().apply {
+    val fichero = rootProject.file("claves.properties")
+    if (fichero.exists()) load(FileInputStream(fichero))
+}
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -21,11 +32,28 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("publicacion") {
+            storeFile = rootProject.file(
+                propsClaves.getProperty("almacen") ?: "claves-practica.jks"
+            )
+            storePassword = propsClaves.getProperty("clave_almacen")
+            keyAlias = propsClaves.getProperty("alias")
+            keyPassword = propsClaves.getProperty("clave_alias")
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("publicacion")
+
+            // [P3.3 · paso 6] Reducción y ofuscación para TODA la aplicación.
+            // Venía activada pero limitada a las librerías con packageScope
+            // (experimental): nuestro código no se reducía aunque la
+            // configuración dijera enable = true. Las reglas de conservación
+            // están en src/main/keepRules/reglas.keep, cada una con su motivo.
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
         }
     }
@@ -62,6 +90,14 @@ dependencies {
     implementation(libs.biometric)
     implementation(libs.fragment.ktx)
     implementation(libs.sqlcipher.android)
+    // P3.3 (permiso de cámara): CameraX para la vista previa y el análisis de
+    // fotogramas, y el núcleo de ZXing para decodificar el QR. Se eligió ZXing
+    // y no ML Kit porque es Java puro, sin servicios de Google ni telemetría:
+    // no abre ninguna conexión de red propia.
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
+    implementation(libs.zxing.core)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

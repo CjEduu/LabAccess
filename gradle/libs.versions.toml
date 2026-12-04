@@ -17,6 +17,9 @@ navigation = "2.10.2"
 biometria = "1.1.0"
 fragment = "1.8.5"
 sqlcipher = "4.6.1"
+# P3.3 (permiso de cámara justificado): lector de códigos QR, sin red
+camerax = "1.7.0"
+zxing = "3.5.4"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -46,6 +49,11 @@ navigation-compose = { module = "androidx.navigation:navigation-compose", versio
 biometric = { module = "androidx.biometric:biometric", version.ref = "biometria" }
 fragment-ktx = { module = "androidx.fragment:fragment-ktx", version.ref = "fragment" }
 sqlcipher-android = { module = "net.zetetic:sqlcipher-android", version.ref = "sqlcipher" }
+# P3.3 (permiso de cámara justificado)
+camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
+camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
+camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

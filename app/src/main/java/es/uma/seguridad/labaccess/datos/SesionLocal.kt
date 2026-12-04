@@ -3,7 +3,6 @@ package es.uma.seguridad.labaccess.datos
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Base64
-import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -86,7 +85,7 @@ class SesionLocal private constructor(contexto: Context) {
                 .remove(CLAVE_HEREDADA_TOKEN)
                 .remove(CLAVE_HEREDADA_USUARIO)
                 .commit()
-            Log.i(ETIQUETA, "Eliminados campos de sesión en claro de una versión anterior")
+            Registro.i(ETIQUETA, "Eliminados campos de sesión en claro de una versión anterior")
         }
         if (!preferencias.contains(CLAVE_DATOS)) {
             BaseDatos.cerrarYBorrar(contextoApp)
@@ -187,7 +186,7 @@ class SesionLocal private constructor(contexto: Context) {
             true
         } catch (e: Exception) {
             // Se registra QUE ha fallado y de qué tipo. Nunca el contenido.
-            Log.w(ETIQUETA, "Sesión irrecuperable: ${e.javaClass.simpleName}")
+            Registro.w(ETIQUETA, "Sesión irrecuperable: ${e.javaClass.simpleName}")
             descartarSesionIrrecuperable()
             false
         }
@@ -205,7 +204,7 @@ class SesionLocal private constructor(contexto: Context) {
         try {
             Cripto.borrarClave()
         } catch (e: Exception) {
-            Log.w(ETIQUETA, "No se ha podido borrar la clave: ${e.javaClass.simpleName}")
+            Registro.w(ETIQUETA, "No se ha podido borrar la clave: ${e.javaClass.simpleName}")
         }
         _estado.value = Estado.SIN_SESION
     }

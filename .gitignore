@@ -38,3 +38,36 @@ sesion.xml
 .idea/
 .kotlin/
 build/
+
+# Lineas que hay que anadir al final del fichero .gitignore del proyecto,
+# en la raiz, ANTES de generar el almacen de claves.
+#
+# El paso 1 de la guia trae la orden que las anade sola. Esto es para
+# comprobar que han quedado bien, o para hacerlo a mano.
+
+# Firma de publicacion - PRACTICA P3.3
+claves.properties
+claves-practica.jks
+claves-grupo.jks
+*.jks
+*.keystore
+
+# Variables locales: llevan vuestras rutas, no sirven a nadie mas
+variables.ps1
+variables.sh
+
+# Artefactos y volcados de la practica
+release-sin-reducir.apk
+manifiesto.txt
+dependencias.txt
+antes/
+despues/
+recientes_antes.png
+recientes_despues.png
+
+# Extracciones de la base de datos, de P3.1 y de hoy.
+# Van cifradas, pero una copia de la base de datos no se publica igual.
+*.db
+*.db-shm
+*.db-wal
+release-paso1.apk
