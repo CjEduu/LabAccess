@@ -120,3 +120,4 @@ adb shell am start -a android.intent.action.VIEW -d "appsegura://detalle/2" es.u
 ### Documentación
 * [Inventario de datos sensibles](docs/inventario_datos_sensibles.md): tabla de la sección 6.2 de P2.2.
 * [Documento de alcance](docs/Documento_de_Alcance.md): entregable del Bloque II, con la superficie expuesta.
+* [Documento de diseño de seguridad](docs/Documento_de_Diseno_Seguridad.md): entregable del Bloque III, abierto en P3.1.
