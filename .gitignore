@@ -18,11 +18,15 @@ local.properties
 *.jks
 *.keystore
 keystore.properties
+claves.properties
 *.pem
 *.p12
 *.key
 secrets.properties
 .env
+# El certificado público del laboratorio sí se sube: solo lo usa la variante de depuración (P3.2).
+# La clave privada del backend (clave.pem) sigue fuera.
+!app/src/debug/res/raw/cert_laboratorio.pem
 
 # Extracciones del dispositivo: contienen tokens y datos en claro
 *.db
