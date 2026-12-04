@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- P3.2 · 6.1 - Política de red de la variante de DEPURACIÓN.
+
+     Es la misma que la de app/src/main/res/xml/network_security_config.xml
+     más el bloque <debug-overrides>, con las dos excepciones de desarrollo:
+     el certificado del laboratorio y el almacén del usuario (donde se instala
+     la autoridad de mitmproxy). Android solo aplica ese bloque si la aplicación
+     es depurable, y este fichero ni siquiera entra en la release.
+
+     Efecto que conviene conocer: las anclas de <debug-overrides> desactivan el
+     anclaje para las cadenas que terminan en ellas. En depuración el pin-set no
+     se evalúa contra el backend ni contra el proxy; en la release sí.
+
+     Si se cambian los pines, hay que cambiarlos en los DOS ficheros. -->
+<network-security-config>
+
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">10.0.2.2</domain>
+        <pin-set expiration="2027-06-30">
+            <pin digest="SHA-256">Bmfuh/Sb2F1uSkG3jOM1Xei2hZrFW/wTECJTEpqLWE4=</pin>
+            <pin digest="SHA-256">BpfyVUYgJkEiaZhi7zOk8d76kZ+taPdwuCDJ7Ez2gl4=</pin>
+        </pin-set>
+    </domain-config>
+
+    <debug-overrides>
+        <trust-anchors>
+            <!-- Autoridad de laboratorio del grupo: firma el certificado del backend -->
+            <certificates src="@raw/cert_laboratorio" />
+            <!-- Almacén del usuario: autoridad del proxy de intercepción -->
+            <certificates src="user" />
+        </trust-anchors>
+    </debug-overrides>
+
+</network-security-config>
