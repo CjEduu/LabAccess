@@ -55,17 +55,21 @@ object ClienteRed {
     /**
      * Dirección del backend.
      *
-     *   Emulador de Android            http://10.0.2.2:8080/
-     *   Dispositivo físico en tu red   http://<IP_de_tu_ordenador>:8080/
+     * [P3.2 · 6.1] HTTPS, y la misma dirección en depuración y en publicación:
+     * 10.0.2.2, el alias fijo con el que el emulador llega a su ordenador
+     * anfitrión, en el puerto 8080 de siempre. El backend se arranca en TLS:
      *
-     * El emulador tiene su propia interfaz de red: dentro de él, localhost es
-     * el propio emulador y no tu ordenador. De ahí el 10.0.2.2.
+     *     PUERTO=8080 CERT=cert.pem CLAVE=clave.pem python3 servidor.py
      *
-     * PARA EL CUADERNO: esta dirección queda escrita en el artefacto y se
-     * recupera decompilándolo, tal como comprobaste en la práctica P2.1.
-     * ¿Es eso un problema? ¿Y si en lugar de una dirección fuera una clave?
+     * Se eligió una dirección fija porque el APK la lleva compilada y quien lo
+     * audite no puede cambiarla: una IP de nuestra red local no le serviría.
+     * El certificado del backend incluye 10.0.2.2 entre sus nombres, y la
+     * política de red (res/xml/network_security_config.xml) ancla su clave.
+     *
+     * Esta dirección queda escrita en el artefacto y se recupera decompilándolo,
+     * tal como se comprobó en P2.1. No es un secreto.
      */
-    const val BASE_URL = "http://10.0.2.2:8080/"
+    const val BASE_URL = "https://10.0.2.2:8080/"
 
     fun crear(): ApiServicio {
 

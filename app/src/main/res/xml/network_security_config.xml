@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- P3.2 · 6.1 - Política de red de LabAccess, la que lleva el artefacto publicado.
+
+     Este fichero NO contiene ninguna excepción de confianza: ni el certificado
+     del laboratorio ni el almacén del usuario. Las dos excepciones de desarrollo
+     están en la variante de depuración, en
+     app/src/debug/res/xml/network_security_config.xml, que sustituye a este
+     fichero solo al compilar en depuración. El certificado del laboratorio vive
+     también solo allí (app/src/debug/res/raw), así que no entra en la release.
+
+     Si se cambian los pines, hay que cambiarlos en los DOS ficheros. -->
+<network-security-config>
+
+    <!-- Nada en claro, y solo las autoridades del sistema. -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!-- El backend. Hereda las anclas de base-config y añade el anclaje. -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">10.0.2.2</domain>
+
+        <!-- Resúmenes SHA-256 de la clave pública (SubjectPublicKeyInfo) en
+             base64, tal como los imprime generar_certificado.sh. La caducidad
+             cubre la auditoría del Bloque IV: al llegar, el anclaje deja de
+             aplicarse y la aplicación vuelve a la validación normal. -->
+        <pin-set expiration="2027-06-30">
+            <!-- Certificado en uso -->
+            <pin digest="SHA-256">Bmfuh/Sb2F1uSkG3jOM1Xei2hZrFW/wTECJTEpqLWE4=</pin>
+            <!-- Certificado de reserva, para rotar sin publicar una versión nueva -->
+            <pin digest="SHA-256">BpfyVUYgJkEiaZhi7zOk8d76kZ+taPdwuCDJ7Ez2gl4=</pin>
+        </pin-set>
+    </domain-config>
+
+</network-security-config>
