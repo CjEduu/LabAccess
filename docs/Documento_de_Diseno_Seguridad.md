@@ -233,14 +233,32 @@ con otra clave tampoco pasa.
 
 ### 3.7 Cómo entra el grupo auditor
 
-> Pendiente de resolver antes de la entrega.
+La release solo confía en las autoridades del sistema, así que contra nuestro
+backend de laboratorio no conecta en un terminal normal. Es lo que pide P3.2 y
+P3.3 lo da por correcto, pero el grupo auditor necesita entrar. No se ha
+abierto ninguna excepción en la aplicación para eso: la confianza se añade en
+el terminal del auditor, como haría un administrador con una autoridad interna.
 
-Como la release solo confía en las autoridades del sistema, contra nuestro
-backend de laboratorio falla en el handshake. Es lo que pide P3.2 y P3.3 lo da
-por correcto, pero el grupo auditor necesita entrar. Para ello tendría que
-instalar nuestra autoridad de laboratorio en el almacén del sistema de un
-emulador con root y servir nuestro `cert.pem` y `clave.pem`. La nota de puesta
-en marcha explicará cómo.
+- **Almacén del sistema.** En Android 14 o superior las autoridades del sistema
+  están en el módulo APEX de Conscrypt (`/apex/com.android.conscrypt/cacerts`),
+  de solo lectura. El script `instalar_autoridad_emulador.sh`, que va en la
+  carpeta del backend, copia ese almacén a un tmpfs, le añade nuestra autoridad
+  y lo monta encima del APEX en zygote y en las aplicaciones en marcha. Requiere
+  una imagen Google APIs con `adb root` y no sobrevive a un reinicio.
+- **Anclaje.** Tener la autoridad no basta: la aplicación ancla la clave pública
+  de la hoja. El auditor tiene que servir nuestro `cert.pem` con `clave.pem`, o
+  la reserva. Si vuelve a ejecutar `generar_certificado.sh`, se crean claves
+  nuevas y la aplicación deja de conectar.
+- **Comprobado** el 4 de diciembre de 2026 en un emulador Google APIs de la
+  API 36: sin la autoridad, la release no conecta; con ella, el acceso con
+  `ana` llega a la pantalla de proteger la sesión. Un certificado reemitido con
+  `clave.pem` y firmado por nuestra autoridad conserva el pin `Bmfuh/Sb…`.
+
+Los pasos están en la [nota de puesta en marcha](Nota_de_puesta_en_marcha.md).
+Que la confianza dependa de un terminal con root es una condición del
+laboratorio, no de producción: en producción el backend tendría un certificado
+de una autoridad pública o la autoridad corporativa iría por la gestión de
+dispositivos.
 
 ---
 
