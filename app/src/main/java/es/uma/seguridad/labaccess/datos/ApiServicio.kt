@@ -132,8 +132,13 @@ object ClienteRed {
         /*
          * ignoreUnknownKeys = true evita que la aplicación se caiga si el
          * servidor añade un campo que nosotros no conocemos.
+         * encodeDefaults = true mantiene explícito «hora_local: null» en
+         * POST /api/fichajes tal como exige el contrato.
          */
-        val json = Json { ignoreUnknownKeys = true }
+        val json = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
 
         return Retrofit.Builder()
             .baseUrl(BASE_URL)
