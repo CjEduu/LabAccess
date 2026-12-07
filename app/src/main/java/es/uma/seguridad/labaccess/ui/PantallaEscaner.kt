@@ -16,12 +16,20 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -81,66 +89,182 @@ fun PantallaEscaner(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Escanear credencial") },
-                navigationIcon = { TextButton(onClick = onVolver) { Text("Volver") } }
+                title = {
+                    Text(
+                        text = "Escanear credencial",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                ),
+                navigationIcon = {
+                    IconButton(onClick = onVolver) {
+                        Icon(
+                            imageVector = Iconos.Volver,
+                            contentDescription = "Volver",
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
             )
         }
     ) { relleno ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(relleno).padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            if (concedido) {
+        if (concedido) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(relleno)
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
                 Text(
-                    "Enfoca el código QR de la credencial del empleado.",
-                    style = MaterialTheme.typography.bodyMedium
+                    text = "Enfoca el código QR de la credencial dentro del marco.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
                 )
-                Spacer(Modifier.height(12.dp))
-                VistaCamara(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    onLeido = { texto ->
-                        val id = EntradaExterna.idDesdeQr(texto)
-                        if (id != null) onCodigoValido(id) else codigoRechazado = true
-                    }
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clip(RoundedCornerShape(20.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    VistaCamara(
+                        modifier = Modifier.fillMaxSize(),
+                        onLeido = { texto ->
+                            val id = EntradaExterna.idDesdeQr(texto)
+                            if (id != null) onCodigoValido(id) else codigoRechazado = true
+                        }
+                    )
+                    MarcoVisorQr(
+                        modifier = Modifier.size(220.dp),
+                        color = Color.White.copy(alpha = 0.92f)
+                    )
+                }
                 if (codigoRechazado) {
-                    Spacer(Modifier.height(12.dp))
                     // Mensaje genérico: no se repite lo que dice el código.
-                    Text(
-                        "Código no reconocido. Sólo se aceptan credenciales de LabAccess.",
-                        color = MaterialTheme.colorScheme.error
+                    BannerError(
+                        mensaje = "Código no reconocido. Sólo se aceptan credenciales de LabAccess."
                     )
                 }
-            } else {
-                Text(
-                    "Para leer el código QR de la credencial del empleado, LabAccess necesita " +
-                        "usar la cámara. Las imágenes no se guardan ni salen del terminal.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Spacer(Modifier.height(16.dp))
-                if (denegadoParaSiempre) {
-                    Text(
-                        "El permiso está denegado. Puedes activarlo en los ajustes de la aplicación.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Button(onClick = { contexto.abrirAjustesDeLaAplicacion() }) {
-                        Text("Abrir ajustes")
-                    }
-                } else {
-                    Button(onClick = { lanzador.launch(Manifest.permission.CAMERA) }) {
-                        Text("Permitir cámara")
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(relleno)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 420.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        InsigniaCircular(
+                            icono = Iconos.Qr,
+                            descripcion = null,
+                            tamano = 58.dp,
+                            tamanoIcono = 28.dp
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            text = "Acceso a la cámara",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Para leer el código QR de la credencial del empleado, LabAccess necesita " +
+                                "usar la cámara. Las imágenes no se guardan ni salen del terminal.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(22.dp))
+                        if (denegadoParaSiempre) {
+                            Text(
+                                text = "El permiso está denegado. Puedes activarlo en los ajustes de la aplicación.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Button(
+                                onClick = { contexto.abrirAjustesDeLaAplicacion() },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                            ) {
+                                Text("Abrir ajustes", style = MaterialTheme.typography.labelLarge)
+                            }
+                        } else {
+                            Button(
+                                onClick = { lanzador.launch(Manifest.permission.CAMERA) },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                            ) {
+                                Text("Permitir cámara", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = "Sin la cámara el resto de la aplicación sigue funcionando.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Sin la cámara el resto de la aplicación sigue funcionando.",
-                    style = MaterialTheme.typography.bodySmall
-                )
             }
         }
+    }
+}
+
+/**
+ * Guías minimalistas de esquina sobre la vista previa para facilitar el encuadre del QR.
+ */
+@Composable
+private fun MarcoVisorQr(
+    modifier: Modifier,
+    color: Color
+) {
+    Canvas(modifier = modifier) {
+        val largo = size.minDimension * 0.18f
+        val grosor = 3.dp.toPx()
+        val w = size.width
+        val h = size.height
+
+        // Superior izquierda
+        drawLine(color, Offset(0f, 0f), Offset(largo, 0f), grosor, StrokeCap.Round)
+        drawLine(color, Offset(0f, 0f), Offset(0f, largo), grosor, StrokeCap.Round)
+        // Superior derecha
+        drawLine(color, Offset(w, 0f), Offset(w - largo, 0f), grosor, StrokeCap.Round)
+        drawLine(color, Offset(w, 0f), Offset(w, largo), grosor, StrokeCap.Round)
+        // Inferior izquierda
+        drawLine(color, Offset(0f, h), Offset(largo, h), grosor, StrokeCap.Round)
+        drawLine(color, Offset(0f, h), Offset(0f, h - largo), grosor, StrokeCap.Round)
+        // Inferior derecha
+        drawLine(color, Offset(w, h), Offset(w - largo, h), grosor, StrokeCap.Round)
+        drawLine(color, Offset(w, h), Offset(w, h - largo), grosor, StrokeCap.Round)
     }
 }
 
