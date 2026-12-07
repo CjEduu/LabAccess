@@ -1,6 +1,7 @@
 package es.uma.seguridad.labaccess.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.navigation.NavType
@@ -11,6 +12,7 @@ import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import es.uma.seguridad.labaccess.VistaModelo
 import es.uma.seguridad.labaccess.modelo.EstadoUi
+import es.uma.seguridad.labaccess.modelo.MotivoError
 
 /**
  * Navegación entre pantallas. ESTÁ TERMINADA: no hace falta tocarla en P2.2.
@@ -31,6 +33,7 @@ fun Navegacion(
     val estadoLogin by vistaModelo.estadoLogin.collectAsState()
     val estadoLista by vistaModelo.estadoLista.collectAsState()
     val estadoDetalle by vistaModelo.estadoDetalle.collectAsState()
+    val pendientes by vistaModelo.pendientes.collectAsState()
 
     NavHost(navController = navController, startDestination = inicio) {
 
@@ -47,9 +50,20 @@ fun Navegacion(
         }
 
         composable("lista") {
+            /*
+             * Fichaje con QR: al llegar a la lista se intenta enviar la cola sin
+             * red. sincronizar() usa el token y el usuario de la sesión abierta,
+             * así que solo salen los pendientes de este vigilante; los de otro no
+             * existen, porque la base cifrada se borra al cerrar sesión.
+             */
+            LaunchedEffect(Unit) { vistaModelo.sincronizar() }
             PantallaLista(
                 estado = estadoLista,
-                onRecargar = { vistaModelo.cargarRegistros() },
+                pendientes = pendientes,
+                onRecargar = {
+                    vistaModelo.sincronizar()
+                    vistaModelo.cargarRegistros()
+                },
                 onSalir = {
                     vistaModelo.salir()
                     navController.navigate("login") {
@@ -88,6 +102,24 @@ fun Navegacion(
             val codigo = EntradaExterna.codigoEmpleado(entrada.arguments?.getString("codigo"))
             val estadoEmpleado by vistaModelo.estadoEmpleado.collectAsState()
             val estadoFichaje by vistaModelo.estadoFichaje.collectAsState()
+
+            /*
+             * Sesión: si el servidor rechaza el token (401) al consultar o al
+             * fichar, no se ficha nada ni se encola, y se vuelve al login, como
+             * en la lista. salir() borra la sesión y la base cifrada, así que lo
+             * que hubiera en la cola no se envía nunca con otro token.
+             */
+            val sesionCaducada = (estadoEmpleado as? EstadoUi.Error)?.motivo == MotivoError.SesionCaducada ||
+                (estadoFichaje as? EstadoUi.Error)?.motivo == MotivoError.SesionCaducada
+            LaunchedEffect(sesionCaducada) {
+                if (sesionCaducada) {
+                    vistaModelo.salir()
+                    navController.navigate("login") {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                    }
+                }
+            }
+
             PantallaCredencial(
                 codigo = codigo,
                 estadoEmpleado = estadoEmpleado,

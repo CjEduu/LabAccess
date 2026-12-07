@@ -8,6 +8,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -22,6 +26,8 @@ import es.uma.seguridad.labaccess.modelo.*
 @Composable
 fun PantallaLista(
     estado: EstadoUi<List<RegistroAcceso>>,
+    /** Fichajes de este vigilante que esperan en la cola sin red. */
+    pendientes: Int,
     onRecargar: () -> Unit,
     onSalir: () -> Unit,
     onAbrir: (Int) -> Unit,
@@ -34,6 +40,55 @@ fun PantallaLista(
      */
     VentanaSegura()
 
+    /*
+     * Fichaje con QR: al cerrar sesión se borra la base cifrada, y con ella la
+     * cola. Si quedan fichajes sin enviar, se avisa antes de salir.
+     */
+    var avisoSalida by remember { mutableStateOf(false) }
+    val pedirSalida = {
+        if (pendientes > 0) avisoSalida = true else onSalir()
+    }
+
+    if (avisoSalida) {
+        AlertDialog(
+            onDismissRequest = { avisoSalida = false },
+            icon = {
+                Icon(
+                    imageVector = Iconos.Aviso,
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp)
+                )
+            },
+            title = { Text("Hay fichajes sin enviar") },
+            text = {
+                Text(
+                    if (pendientes == 1) {
+                        "Queda 1 fichaje guardado sin conexión. Si sales ahora, se borra " +
+                            "y no llegará al servidor. Recarga con red para enviarlo antes."
+                    } else {
+                        "Quedan $pendientes fichajes guardados sin conexión. Si sales ahora, " +
+                            "se borran y no llegarán al servidor. Recarga con red para enviarlos antes."
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        avisoSalida = false
+                        onSalir()
+                    }
+                ) {
+                    Text("Salir igualmente")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { avisoSalida = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -44,6 +99,17 @@ fun PantallaLista(
                             text = "Registros de acceso",
                             style = MaterialTheme.typography.titleLarge
                         )
+                        if (pendientes > 0) {
+                            Text(
+                                text = if (pendientes == 1) {
+                                    "1 fichaje pendiente de enviar"
+                                } else {
+                                    "$pendientes fichajes pendientes de enviar"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -58,7 +124,7 @@ fun PantallaLista(
                             modifier = Modifier.size(21.dp)
                         )
                     }
-                    IconButton(onClick = onSalir) {
+                    IconButton(onClick = pedirSalida) {
                         Icon(
                             imageVector = Iconos.Salir,
                             contentDescription = "Salir",
@@ -119,7 +185,7 @@ fun PantallaLista(
                     BannerError(mensaje = mensajeDeErrorLista(estado.motivo))
                     if (estado.motivo == MotivoError.SesionCaducada) {
                         Button(
-                            onClick = onSalir,
+                            onClick = pedirSalida,
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Text("Volver a entrar")
@@ -224,13 +290,20 @@ private fun TarjetaRegistro(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(
-                    text = registro.persona,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = registro.persona,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    tipoDeFichaje(registro.detalle)?.let { EtiquetaFichaje(it) }
+                }
                 Text(
                     text = registro.detalle,
                     style = MaterialTheme.typography.bodyMedium,
@@ -313,6 +386,47 @@ private fun EstadoCentradoLista(
         ) {
             Text(textoAccion)
         }
+    }
+}
+
+/* --------------------------------------------------------------------------
+   ENTRADA O SALIDA
+
+   El servidor guarda cada fichaje como un elemento más del vigilante, con
+   contenido «Entrada · E000101» o «Salida · E000101» (docs/plan_fichaje_qr.md).
+   La fila solo mira cómo empieza ese texto: los demás registros no llevan
+   etiqueta.
+   -------------------------------------------------------------------------- */
+
+internal enum class TipoFichaje { ENTRADA, SALIDA }
+
+internal fun tipoDeFichaje(contenido: String): TipoFichaje? = when {
+    contenido.startsWith("Entrada · ") -> TipoFichaje.ENTRADA
+    contenido.startsWith("Salida · ") -> TipoFichaje.SALIDA
+    else -> null
+}
+
+@Composable
+private fun EtiquetaFichaje(tipo: TipoFichaje) {
+    val entrada = tipo == TipoFichaje.ENTRADA
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = if (entrada) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.secondaryContainer
+        }
+    ) {
+        Text(
+            text = if (entrada) "ENTRADA" else "SALIDA",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (entrada) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            },
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        )
     }
 }
 
