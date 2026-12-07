@@ -12,6 +12,11 @@ pública del certificado del backend. Para entrar hacen falta tres cosas: nuestr
 backend con **nuestro** certificado, nuestra autoridad de laboratorio en el
 almacén del sistema del emulador y un emulador con bloqueo de pantalla y huella.
 
+**En Windows, ejecutad las órdenes `adb` desde PowerShell.** Git Bash convierte
+las rutas que empiezan por `/` (`/data/...`, `/sdcard/...`) en rutas de Windows
+y las órdenes fallan. Si usáis Git Bash, anteponed `MSYS_NO_PATHCONV=1` a cada
+orden `adb`.
+
 ## 1. El backend
 
 Requiere Python 3. Se arranca en HTTPS en el puerto 8080, desde la carpeta `backend_grupo`:
@@ -25,6 +30,11 @@ Comprobación (debe responder `{"estado": "ok", ...}`):
 
     curl.exe --ssl-no-revoke --cacert ca.pem https://localhost:8080/api/salud   # Windows
     curl --cacert ca.pem https://localhost:8080/api/salud                       # Linux y macOS
+
+**Si `servidor.py` falla al arrancar**, mirad que no haya otro programa en el
+puerto 8080 (por ejemplo, otro backend de prácticas que siga en marcha):
+`Get-NetTCPConnection -LocalPort 8080` en PowerShell, `lsof -i :8080` en Linux
+y macOS. Paradlo y volved a arrancar.
 
 **No ejecutéis `generar_certificado.sh`.** Crea claves nuevas, y la aplicación
 solo acepta las claves públicas de `cert.pem` y de `cert_reserva.pem`. Si
@@ -49,17 +59,35 @@ con el emulador arrancado:
     adb push instalar_autoridad_emulador.sh /data/local/tmp/
     adb shell sh /data/local/tmp/instalar_autoridad_emulador.sh
 
-El script monta un almacén con nuestra autoridad encima del de Conscrypt. **No
-sobrevive a un reinicio:** después de reiniciar el emulador hay que repetir las
-cuatro órdenes.
+El script monta un almacén con nuestra autoridad encima del de Conscrypt y
+termina con «Autoridad de laboratorio instalada en el almacén del sistema».
+**Ese mensaje es la comprobación.** No sirve mirar con
+`adb shell ls /apex/com.android.conscrypt/cacerts`: el montaje se hace dentro de
+los procesos de las aplicaciones y desde `adb shell` no se ve el certificado,
+aunque esté bien instalado. La prueba definitiva es iniciar sesión en LabAccess
+(apartado 3).
+
+**No sobrevive a un reinicio:** después de reiniciar el emulador hay que repetir
+las cuatro órdenes. Además, tras el reinicio la pantalla queda apagada y
+bloqueada: despertadla con `adb shell input keyevent KEYCODE_WAKEUP` y
+desbloquead con el PIN (`1234`).
 
 LabAccess guarda la sesión cifrada con una clave que exige la huella, así que
 el emulador necesita un PIN y una huella registrada:
 
     adb shell locksettings set-pin 1234
 
-Después, en Ajustes › Seguridad › Huella, registrad una huella. Cada vez que
-pida tocar el sensor: `adb emu finger touch 1`.
+Después registrad una huella en Ajustes. La ruta depende de la versión y del
+idioma: en Android 16 en inglés es *Security & privacy › Device unlock ›
+Fingerprint (Pixel Imprint)*; en español, algo como *Seguridad y privacidad ›
+Desbloqueo del dispositivo › Huella digital*. Aunque Ajustes siga mostrando
+«Screen lock: None» después de `locksettings set-pin`, el PIN está puesto: al
+registrar la huella lo pide, y es `1234`. Cada vez que pida tocar el sensor:
+`adb emu finger touch 1`.
+
+Si escribís con `adb shell input text`, el teclado (Gboard) puede sacar un
+aviso sobre el lápiz óptico que se come caracteres. Cerrad el aviso o escribid
+con el teclado del emulador.
 
 ## 3. La aplicación
 
