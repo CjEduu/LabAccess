@@ -54,12 +54,19 @@ fun Navegacion(
              * Fichaje con QR: al llegar a la lista se intenta enviar la cola sin
              * red. sincronizar() usa el token y el usuario de la sesión abierta,
              * así que solo salen los pendientes de este vigilante; los de otro no
-             * existen, porque la base cifrada se borra al cerrar sesión.
+             * existen, porque la base cifrada se borra al cerrar sesión y al
+             * entrar otro vigilante.
              */
             LaunchedEffect(Unit) { vistaModelo.sincronizar() }
             PantallaLista(
                 estado = estadoLista,
                 pendientes = pendientes,
+                onVolverAEntrar = {
+                    vistaModelo.volverAEntrar()
+                    navController.navigate("login") {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                    }
+                },
                 onRecargar = {
                     vistaModelo.sincronizar()
                     vistaModelo.cargarRegistros()
@@ -106,14 +113,15 @@ fun Navegacion(
             /*
              * Sesión: si el servidor rechaza el token (401) al consultar o al
              * fichar, no se ficha nada ni se encola, y se vuelve al login, como
-             * en la lista. salir() borra la sesión y la base cifrada, así que lo
-             * que hubiera en la cola no se envía nunca con otro token.
+             * en la lista. Sin salir(): la sesión local no se cierra, para que
+             * los pendientes pasen a la sesión nueva si vuelve a entrar el mismo
+             * vigilante. Si entra otro, se borran sin enviarse con su token.
              */
             val sesionCaducada = (estadoEmpleado as? EstadoUi.Error)?.motivo == MotivoError.SesionCaducada ||
                 (estadoFichaje as? EstadoUi.Error)?.motivo == MotivoError.SesionCaducada
             LaunchedEffect(sesionCaducada) {
                 if (sesionCaducada) {
-                    vistaModelo.salir()
+                    vistaModelo.volverAEntrar()
                     navController.navigate("login") {
                         popUpTo(navController.graph.id) { inclusive = true }
                     }

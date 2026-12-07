@@ -28,6 +28,11 @@ fun PantallaLista(
     estado: EstadoUi<List<RegistroAcceso>>,
     /** Fichajes de este vigilante que esperan en la cola sin red. */
     pendientes: Int,
+    /**
+     * Sesión caducada (401): vuelve al login SIN cerrar la sesión local, para
+     * que los pendientes no se pierdan si entra de nuevo el mismo vigilante.
+     */
+    onVolverAEntrar: () -> Unit,
     onRecargar: () -> Unit,
     onSalir: () -> Unit,
     onAbrir: (Int) -> Unit,
@@ -185,7 +190,7 @@ fun PantallaLista(
                     BannerError(mensaje = mensajeDeErrorLista(estado.motivo))
                     if (estado.motivo == MotivoError.SesionCaducada) {
                         Button(
-                            onClick = pedirSalida,
+                            onClick = onVolverAEntrar,
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Text("Volver a entrar")

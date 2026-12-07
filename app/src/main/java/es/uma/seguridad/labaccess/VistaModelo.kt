@@ -97,6 +97,22 @@ class VistaModelo(private val repositorio: Repositorio) : ViewModel() {
     }
 
     /**
+     * Sesión caducada (401). Devuelve las pantallas a Reposo, como salir(), pero
+     * NO cierra la sesión local: si vuelve a entrar el mismo vigilante, sus
+     * fichajes sin enviar pasan a la base nueva (SesionLocal.tomarTraspaso); si
+     * entra otro, guardarSesion los borra con la base anterior. Con salir() se
+     * perderían al momento.
+     */
+    fun volverAEntrar() {
+        _estadoLogin.value = EstadoUi.Reposo
+        _estadoLista.value = EstadoUi.Reposo
+        _estadoDetalle.value = EstadoUi.Reposo
+        _estadoEmpleado.value = EstadoUi.Reposo
+        _estadoFichaje.value = EstadoUi.Reposo
+        _pendientes.value = 0
+    }
+
+    /**
      * Cierre de sesión.
      *
      * Pide al repositorio que borre la sesión y devuelve las dos pantallas a
