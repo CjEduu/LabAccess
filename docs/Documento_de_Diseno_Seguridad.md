@@ -209,6 +209,22 @@ privilegios de administrador (`adb root`), después de entrar como `ana`:
 - El `logcat` completo del inicio de sesión (vaciado antes de entrar) no tiene
   la contraseña, el token, `Authorization`, `Bearer` ni ninguna línea de OkHttp.
 
+Comprobado también con la cola de fichajes sin red, con la variante de
+depuración de `feature/qr-register` en el emulador del grupo auditor
+(`LabAccess_Auditor_API36`, con `adb root`). Después de entrar como `ana`,
+cortar la red (modo avión), leer con la cámara el QR de `E000101` y pulsar
+«Guardar fichaje sin conexión», la lista marca «1 fichaje pendiente de enviar»:
+
+- `labaccess.db` sigue sin empezar por `SQLite format 3` y `sqlite3` responde
+  «file is not a database». Ni en ella ni en `-wal`, `-shm` o `sesion.xml`
+  aparecen el código `E000101`, el usuario, el nombre de la tabla, `hora_local`
+  ni la fecha, ni en UTF-8 ni en UTF-16.
+- Al volver la red, «Recargar» envía el pendiente: el servidor responde 201, la
+  lista muestra «Entrada · E000101 (diferido, hora local: …)» y el contador
+  desaparece.
+- En el `logcat` el código solo aparece en las líneas del interceptor de OkHttp
+  (la ruta `GET /api/empleados/E000101`), que en publicación no se añade (2.4).
+
 ### 2.7 Qué queda fuera
 
 - Los secretos están en memoria mientras la sesión está abierta: el cifrado protege el disco, no el proceso.

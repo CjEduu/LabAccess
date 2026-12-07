@@ -5,7 +5,7 @@ package es.uma.seguridad.labaccess.datos
 
    Si al fichar no hay red, el fichaje se guarda aquí y se envía después con
    su hora local. La implementación real (Room sobre la base de datos cifrada
-   con SQLCipher) es de Nacho: TODO(Nacho) ColaFichajesRoom.
+   con SQLCipher) es ColaFichajesRoom, más abajo.
 
    Los pendientes van siempre separados por vigilante: los de uno nunca se
    envían con el token de otro.
