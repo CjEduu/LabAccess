@@ -99,7 +99,9 @@ código con `[LabAccess]` o `[P3.1]`.
 | Token de sesión y usuario | Campo `datos` de `shared_prefs/sesion.xml` | AES-256-GCM, en un único paquete `nonce:cifrado` |
 | Contraseña de la base de datos | Dentro del mismo paquete | 32 bytes de `SecureRandom`, nunca en claro en disco |
 | Registros de acceso | `databases/labaccess.db` (y `-wal`, `-shm`) | SQLCipher 4.6.1 con esa contraseña, página a página |
+| Fichajes hechos sin red (código de credencial y hora del terminal) | La misma base, tabla `fichajes_pendientes` | Igual que los registros: misma base, misma contraseña |
 | Contraseña del vigilante | No se guarda | — |
+| Nombre, departamento y autorización del empleado | No se guardan: solo se muestran tras consultarlos al servidor | — |
 | Correo y DNI | No llegan al terminal | — |
 
 ### 2.2 La clave y sus condiciones de uso
@@ -125,6 +127,36 @@ Al cerrar sesión, además, la contraseña de la base de datos se sobrescribe co
 ceros en memoria. Al arrancar, la aplicación borra los campos en claro y la base
 de datos sin cifrar que dejaba la versión del Bloque II.
 
+**Fichajes pendientes.** Si al fichar no hay red, el fichaje se guarda en
+`fichajes_pendientes` (`datos/ColaFichajes.kt`, `ColaFichajesRoom`) con lo mínimo
+para reenviarlo: vigilante, código de credencial (`E` y seis cifras) y hora del
+terminal. Ni el nombre del empleado ni el token. No se añade ninguna clave ni
+fichero: la tabla hereda la protección y el ciclo de vida de la base.
+
+- Solo se puede encolar con la sesión desbloqueada. Si la base no está abierta,
+  `encolar` falla en lugar de fingir que guarda, y el repositorio responde con
+  un error, nunca con «pendiente».
+- Cada consulta filtra por vigilante: los pendientes de uno no se envían nunca
+  con el token de otro.
+- Un fichaje sale de la cola cuando el servidor lo acepta (201) o lo rechaza
+  (400, 403 o 404). Con 401, error del servidor o sin red se queda. Un fallo de
+  TLS (certificado no anclado) no se encola nunca.
+- La hora del terminal es solo un dato declarado. La que cuenta la pone el
+  servidor al recibirlo (`hora_recepcion`), que guarda también la declarada y lo
+  marca como diferido.
+- **Tras un 401**, si vuelve a entrar el mismo vigilante, sus pendientes pasan a
+  la base nueva: `SesionLocal` los lee de la base anterior antes de borrarla
+  (la contraseña de SQLCipher cambia en cada sesión), los guarda en memoria y la
+  cola los escribe en la base nueva la primera vez que la usa ese vigilante. Si
+  entra otro, se borran con la base anterior.
+- **Al cerrar sesión** la aplicación avisa si hay pendientes. Si el vigilante sale
+  igualmente, se borran con todo lo demás: no queda nada huérfano ni en claro
+  esperando a una sesión que quizá no vuelva.
+
+La base pasa a la versión 2 de Room con migración destructiva: es una caché que
+ya se borra en cada sesión y una base de la versión 1 no se podría abrir con la
+contraseña nueva.
+
 ### 2.4 Registros del sistema y copias de seguridad
 
 - El interceptor de OkHttp registra solo método, ruta, código y tamaño en depuración (`BASIC`) y nada en publicación (`NONE`).
@@ -142,9 +174,17 @@ de datos sin cifrar que dejaba la versión del Bloque II.
 | Se cancela el diálogo al desbloquear | Se queda en la puerta con un aviso, sin mostrar datos |
 | Se cancela el diálogo al proteger la sesión | La sesión sigue solo en memoria y la interfaz no se muestra. Si muere el proceso no queda nada en disco |
 | El paquete cifrado se ha manipulado | GCM lo detecta: se descarta todo y se vuelve a pedir el acceso |
+| Fichaje sin red con la sesión bloqueada | No se encola: la cola falla y se muestra un error. Nada se guarda sin cifrar |
+| Salir con fichajes pendientes | Aviso antes de salir. Si se confirma, se borran con la base |
+| 401 con pendientes y vuelve a entrar el mismo vigilante | Pasan a la base nueva y se envían en esa sesión |
+| 401 con pendientes y entra otro vigilante | Se borran con la base anterior. Nunca se envían con el token de otro |
+| El proceso muere tras el 401, antes de volver a entrar | Siguen en la base anterior, que no se ha tocado. Al entrar de nuevo el mismo vigilante se traspasan |
+| El proceso muere tras volver a entrar y antes de usar la cola | Se pierden: solo estaban en memoria y la base anterior ya se ha borrado |
+| Se invalida la clave con pendientes | Se pierden con la base, igual que los registros |
 
-Si la clave se invalida solo se pierde la copia local de registros, que también
-está en el servidor.
+Si la clave se invalida se pierde la copia local de registros, que también está
+en el servidor, y los fichajes que no se hubieran enviado. Es el precio de que no
+queden datos que nadie pueda abrir: el vigilante debe repetir esos fichajes.
 
 ### 2.6 Antes y después
 
@@ -154,6 +194,7 @@ está en el servidor.
 | Usuario del vigilante | En claro en `sesion.xml` y en la base de datos | Dentro del paquete cifrado y en la base de datos cifrada | En memoria. Se sabe que hay sesión guardada porque el campo `datos` existe |
 | Registros de acceso | SQLite legible | SQLCipher, borrados al cerrar sesión | En memoria y en pantalla con la sesión abierta. El borrado no es seguro en la memoria flash |
 | Contraseña de la base de datos | No existía | 32 bytes aleatorios dentro del paquete cifrado | En memoria mientras la sesión está abierta |
+| Fichajes sin red | No existían | SQLCipher en `fichajes_pendientes`, separados por vigilante y borrados con la base | En memoria durante el traspaso tras un 401. La hora del terminal la puede falsear quien lo controle: el servidor pone la suya |
 | Logcat | Contraseña, token, `Authorization` y registros | Método, ruta, código y tamaño en depuración; nada del interceptor en publicación | El tamaño de las respuestas permite análisis de tráfico |
 | Copias de seguridad | `allowBackup="true"` y reglas vacías | Desactivadas y todo excluido | — |
 
