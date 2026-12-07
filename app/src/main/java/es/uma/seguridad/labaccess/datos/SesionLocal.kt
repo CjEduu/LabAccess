@@ -33,7 +33,15 @@ import javax.crypto.Cipher
    cifrado protege el disco, no el proceso en ejecución.
    ========================================================================== */
 
-class SesionLocal private constructor(contexto: Context) {
+/** Contrato mínimo de sesión que necesita Repositorio (facilita pruebas unitarias en JVM). */
+interface AlmacenSesion {
+    fun guardarSesion(token: String, usuario: String)
+    fun obtenerToken(): String?
+    fun obtenerUsuario(): String?
+    fun cerrarSesion()
+}
+
+class SesionLocal private constructor(contexto: Context) : AlmacenSesion {
 
     private val contextoApp: Context = contexto.applicationContext
 
@@ -106,7 +114,7 @@ class SesionLocal private constructor(contexto: Context) {
      * [LabAccess] Cada inicio de sesión estrena base de datos y contraseña: la
      * del vigilante anterior se destruye antes.
      */
-    fun guardarSesion(token: String, usuario: String) {
+    override fun guardarSesion(token: String, usuario: String) {
         BaseDatos.cerrarYBorrar(contextoApp)
         olvidarClaveBd()
         tokenEnMemoria = token
@@ -115,9 +123,9 @@ class SesionLocal private constructor(contexto: Context) {
         _estado.value = Estado.PENDIENTE_DE_GUARDAR
     }
 
-    fun obtenerToken(): String? = tokenEnMemoria
+    override fun obtenerToken(): String? = tokenEnMemoria
 
-    fun obtenerUsuario(): String? = usuarioEnMemoria
+    override fun obtenerUsuario(): String? = usuarioEnMemoria
 
     fun haySesion(): Boolean = tokenEnMemoria != null
 
@@ -132,7 +140,7 @@ class SesionLocal private constructor(contexto: Context) {
      * secretos en memoria, preferencias y base de datos (con -wal y -shm).
      * La clave del almacén se queda: no se ha invalidado nada.
      */
-    fun cerrarSesion() {
+    override fun cerrarSesion() {
         olvidarSecretos()
         preferencias.edit().clear().commit()
         BaseDatos.cerrarYBorrar(contextoApp)

@@ -9,14 +9,17 @@ import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.http.*
+import java.util.concurrent.TimeUnit
 
 /* ==========================================================================
    EL ACCESO AL BACKEND
-   Teoría: sesión 2.5.5 (red) y 2.4.5 (corrutinas).
+   Teoría: sesión 2.5.5 (red), 2.4.5 (corrutinas) y 3.5 (tránsito seguro).
+   Responsable: Eduardo Jiliberto Cañizal (comunicación con API remota).
 
-   AVISO: el backend sirve por HTTP SIN CIFRAR. Es deliberado: en la práctica
-   P3.2 interceptarás este tráfico con un proxy y después aplicarás TLS y
-   anclaje de certificados para ver la diferencia con tus propios ojos.
+   [P3.2 / P3.3] Toda la comunicación va por HTTPS a 10.0.2.2:8080 con el
+   tráfico en claro prohibido y la clave pública del servidor anclada en
+   res/xml/network_security_config.xml. En release el interceptor de registro
+   ni siquiera se añade y R8 lo elimina del artefacto.
    ========================================================================== */
 
 /**
@@ -71,37 +74,29 @@ object ClienteRed {
      */
     const val BASE_URL = "https://10.0.2.2:8080/"
 
-    fun crear(): ApiServicio {
+    private const val TIMEOUT_CONEXION_SEG = 10L
+    private const val TIMEOUT_LECTURA_SEG = 15L
+    private const val TIMEOUT_ESCRITURA_SEG = 15L
 
+    /**
+     * Instancia única por proceso: OkHttp mantiene su propio pool de conexiones
+     * TLS y no debe recrearse en cada giro de pantalla (MainActivity.onCreate).
+     */
+    private val instancia: ApiServicio by lazy { construir() }
+
+    fun crear(): ApiServicio = instancia
+
+    private fun construir(): ApiServicio {
         /*
-         * El interceptor de registro imprime en logcat cada petición y cada
-         * respuesta. Con nivel BODY imprime también el cuerpo, así que en la
-         * petición de acceso saldrán el usuario y la contraseña en claro.
-         *
-         * Es comodísimo mientras se desarrolla y es un desastre si llega a la
-         * versión publicada.
-         *
-         * PARA EL CUADERNO: ¿qué ocurriría si este interceptor se publicase?
-         * ¿Quién podría leer esos registros, y con qué privilegios? Se retoma
-         * en la sesión 3.6.
-         */
-        /*
-         * [P3.1 · paso 2c] Antes: Level.BODY, que volcaba en logcat la contraseña
-         * del login, el token, la cabecera Authorization y los registros.
-         *
-         * BASIC sólo imprime método, URL, código y tamaño. Y el nivel va atado
-         * al tipo de compilación: en release es NONE sin que nadie tenga que
-         * acordarse de bajarlo («un control que depende de que alguien se
-         * acuerde no es un control»). Ojo: BASIC seguiría imprimiendo un token
-         * que viajase en la URL; en esta API va en cabecera.
-         */
-        /*
-         * [P3.3 · paso 5b] Con NONE el interceptor seguía dentro del artefacto
-         * publicado y bastaba cambiar una constante para reactivarlo. Ahora en
-         * la release ni siquiera se añade: el registro de red sólo existe en
-         * depuración, y R8 elimina la clase del artefacto.
+         * [P3.1 · paso 2c / P3.3 · paso 5b] En depuración el interceptor usa
+         * Level.BASIC (método, URL, código y tamaño; nunca cuerpos ni la
+         * cabecera Authorization). En publicación ni siquiera se añade: al
+         * depender de BuildConfig.DEBUG, R8 elimina la clase del artefacto.
          */
         val constructor = OkHttpClient.Builder()
+            .connectTimeout(TIMEOUT_CONEXION_SEG, TimeUnit.SECONDS)
+            .readTimeout(TIMEOUT_LECTURA_SEG, TimeUnit.SECONDS)
+            .writeTimeout(TIMEOUT_ESCRITURA_SEG, TimeUnit.SECONDS)
 
         if (BuildConfig.DEBUG) {
             constructor.addInterceptor(
@@ -113,17 +108,14 @@ object ClienteRed {
 
         /*
          * El cliente HTTP se construye UNA VEZ y lo hereda toda la aplicación.
-         * Es la idea de la sesión 2.5.4: cuando en P3.2 se añada el anclaje de
-         * certificados se tocará sólo aquí, y ninguna pantalla se entera.
+         * La política TLS y el anclaje de clave pública los aplica Android a
+         * partir de res/xml/network_security_config.xml (sin TrustManager propio).
          */
-        val cliente = constructor
-            .build()
+        val cliente = constructor.build()
 
         /*
          * ignoreUnknownKeys = true evita que la aplicación se caiga si el
-         * servidor añade un campo que nosotros no conocemos. Es tolerancia
-         * razonable, y no debe confundirse con validar la respuesta, que es
-         * otra cosa y se trata en la sesión 2.5.5.
+         * servidor añade un campo que nosotros no conocemos.
          */
         val json = Json { ignoreUnknownKeys = true }
 

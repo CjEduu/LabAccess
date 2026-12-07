@@ -73,6 +73,9 @@ android {
         // P3.1: BuildConfig.DEBUG decide el nivel del registro de OkHttp
         buildConfig = true
     }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {

@@ -60,7 +60,10 @@ fun PantallaLista(
                 when (estado) {
                     is EstadoUi.Reposo -> Text("Pulsa Recargar para cargar los datos")
                     is EstadoUi.Cargando -> CircularProgressIndicator()
-                    is EstadoUi.Error -> Text("No se han podido cargar los registros")
+                    is EstadoUi.Error -> Text(
+                        text = mensajeDeErrorLista(estado.motivo),
+                        color = MaterialTheme.colorScheme.error
+                    )
                     is EstadoUi.Exito -> LazyColumn(
                         modifier = Modifier.fillMaxSize().padding(16.dp)
                     ) {
@@ -85,4 +88,11 @@ fun PantallaLista(
             }
         }
     }
+}
+
+private fun mensajeDeErrorLista(motivo: MotivoError): String = when (motivo) {
+    MotivoError.SinConexion -> "No se ha podido conectar. Inténtalo de nuevo."
+    MotivoError.SesionCaducada -> "La sesión ha caducado. Vuelve a entrar."
+    MotivoError.CredencialesNoValidas,
+    MotivoError.Desconocido -> "No se han podido cargar los registros."
 }

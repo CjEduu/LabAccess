@@ -21,7 +21,7 @@ import java.io.IOException
 
 class Repositorio(
     private val api: ApiServicio,
-    private val sesion: SesionLocal,
+    private val sesion: AlmacenSesion,
     /*
      * [P3.1] Antes se recibía el DAO ya construido. Ahora la base de datos
      * está cifrada con una contraseña que sólo existe tras desbloquear la
@@ -137,38 +137,57 @@ class Repositorio(
                 )
                 EstadoUi.Exito(respuesta.registros)
 
+            } catch (e: HttpException) {
+                if (e.code() == 401) {
+                    return@withContext EstadoUi.Error(MotivoError.SesionCaducada)
+                }
+                Registro.w("Repositorio", "Error HTTP al obtener registros: ${e.code()}")
+                leerCopiaLocalOSinConexion(dao, vigilante)
             } catch (e: Exception) {
-                /*
-                 * Si la red falla recurrimos a la copia local. Éste es el
-                 * motivo por el que existe la base de datos. [P3.1] Desde P3.1
-                 * esa copia está cifrada con SQLCipher y se borra al cerrar
-                 * sesión. La lectura va protegida: si la sesión se cierra a
-                 * mitad, la base de datos ya no existe y no debe tumbar la app.
-                 */
-                val copiaLocal = try {
-                    dao?.obtenerDe(vigilante).orEmpty()
-                } catch (e: Exception) {
-                    Registro.w("Repositorio", "Copia local no disponible: ${e.javaClass.simpleName}")
-                    emptyList()
-                }
-                if (copiaLocal.isEmpty()) {
-                    EstadoUi.Error(MotivoError.SinConexion)
-                } else {
-                    EstadoUi.Exito(
-                        copiaLocal.map { fila ->
-                            RegistroAcceso(fila.id, fila.persona, fila.detalle, fila.fecha)
-                        }
-                    )
-                }
+                Registro.w("Repositorio", "Fallo al obtener registros: ${e.javaClass.simpleName}")
+                leerCopiaLocalOSinConexion(dao, vigilante)
             }
         }
+
+    /**
+     * Si la red o el servidor fallan (sin que el token haya sido rechazado),
+     * recurrimos a la copia local cifrada de este vigilante.
+     */
+    private suspend fun leerCopiaLocalOSinConexion(
+        dao: RegistroAccesoDao?,
+        vigilante: String
+    ): EstadoUi<List<RegistroAcceso>> {
+        val copiaLocal = try {
+            dao?.obtenerDe(vigilante).orEmpty()
+        } catch (e: Exception) {
+            Registro.w("Repositorio", "Copia local no disponible")
+            emptyList()
+        }
+        return if (copiaLocal.isEmpty()) {
+            EstadoUi.Error(MotivoError.SinConexion)
+        } else {
+            EstadoUi.Exito(
+                copiaLocal.map { fila ->
+                    RegistroAcceso(fila.id, fila.persona, fila.detalle, fila.fecha)
+                }
+            )
+        }
+    }
 
     suspend fun obtenerPerfil(): EstadoUi<Perfil> = withContext(Dispatchers.IO) {
         val token = sesion.obtenerToken()
             ?: return@withContext EstadoUi.Error(MotivoError.SesionCaducada)
         try {
             EstadoUi.Exito(api.perfil("Bearer $token"))
+        } catch (e: HttpException) {
+            when (e.code()) {
+                401 -> EstadoUi.Error(MotivoError.SesionCaducada)
+                else -> EstadoUi.Error(MotivoError.Desconocido)
+            }
+        } catch (e: IOException) {
+            EstadoUi.Error(MotivoError.SinConexion)
         } catch (e: Exception) {
+            Registro.w("Repositorio", "Fallo al obtener perfil: ${e.javaClass.simpleName}")
             EstadoUi.Error(MotivoError.Desconocido)
         }
     }
@@ -179,9 +198,15 @@ class Repositorio(
                 ?: return@withContext EstadoUi.Error(MotivoError.SesionCaducada)
             try {
                 EstadoUi.Exito(api.registro("Bearer $token", id))
+            } catch (e: HttpException) {
+                when (e.code()) {
+                    401 -> EstadoUi.Error(MotivoError.SesionCaducada)
+                    else -> EstadoUi.Error(MotivoError.Desconocido)
+                }
             } catch (e: IOException) {
                 EstadoUi.Error(MotivoError.SinConexion)
             } catch (e: Exception) {
+                Registro.w("Repositorio", "Fallo al obtener registro: ${e.javaClass.simpleName}")
                 EstadoUi.Error(MotivoError.Desconocido)
             }
         }
