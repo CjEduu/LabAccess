@@ -31,6 +31,13 @@ Comprobación (debe responder `{"estado": "ok", ...}`):
     curl.exe --ssl-no-revoke --cacert ca.pem https://localhost:8080/api/salud   # Windows
     curl --cacert ca.pem https://localhost:8080/api/salud                       # Linux y macOS
 
+**Usad `servidor.py`, no `Servidor.java`.** Solo la versión de Python tiene
+las dos rutas del fichaje con QR (`GET /api/empleados/{codigo}` y
+`POST /api/fichajes`). Con la de Java se puede entrar, pero no fichar.
+
+El servidor lo guarda todo en memoria: al reiniciarlo se pierden los fichajes
+y todos los empleados vuelven a estar fuera.
+
 **Si `servidor.py` falla al arrancar**, mirad que no haya otro programa en el
 puerto 8080 (por ejemplo, otro backend de prácticas que siga en marcha):
 `Get-NetTCPConnection -LocalPort 8080` en PowerShell, `lsof -i :8080` en Linux
@@ -89,6 +96,35 @@ Si escribís con `adb shell input text`, el teclado (Gboard) puede sacar un
 aviso sobre el lápiz óptico que se come caracteres. Cerrad el aviso o escribid
 con el teclado del emulador.
 
+La pantalla de bloqueo se apaga a los pocos segundos. Para que no se apague
+mientras probáis:
+
+    adb emu power ac on
+    adb shell dumpsys battery set ac 1
+    adb shell svc power stayon true
+
+### La cámara
+
+El fichaje se hace leyendo el QR de la credencial con la cámara trasera, que
+tiene que ser la escena virtual. Si vuestro AVD la tiene como `emulated`,
+arrancadlo así:
+
+    emulator -avd <AVD> -camera-back virtualscene -gpu angle_indirect
+
+Con `-gpu swiftshader_indirect` la escena de la cámara satura el emulador y la
+interfaz deja de responder. Si con la GPU por defecto la ventana sale en negro,
+usad `angle_indirect`.
+
+Los QR de prueba están en la carpeta `qr_prueba` de `backend_grupo`. Para
+ponerlos en la escena, con la ruta del PNG:
+
+    adb emu virtualscene-image wall <PNG>
+    adb emu virtualscene-image table <PNG>
+
+La cámara se gira dentro de la ventana del emulador: haced clic en la pantalla,
+mantened **Alt** y moved el ratón; **W A S D** desplazan y **Q / E** bajan y
+suben. Buscad el QR en la pared o en la mesa y centradlo en el marco.
+
 ## 3. La aplicación
 
     adb install <APK>
@@ -104,6 +140,29 @@ desde el cajón de aplicaciones.
 | `admin` | `Administrador` | administrador |
 
 Tras entrar, «Confirmar» pide la huella: `adb emu finger touch 1`.
+
+### Fichaje con QR
+
+«Escanear QR», en la lista, abre el lector. Al leer una credencial, la
+aplicación consulta al servidor quién es y el vigilante confirma la entrada o la
+salida. Empleados de prueba (PNG en `qr_prueba`):
+
+| QR | Empleado | Resultado esperado |
+|---|---|---|
+| `E000101_autorizado.png` | Carmen Delgado, autorizada | Entrada; al repetirlo, salida |
+| `E000102_autorizado.png` | Javier Navarro, autorizado | Entrada; al repetirlo, salida |
+| `E000103_no_autorizado.png` | Lucía Herrera, sin acceso | «Esta persona no tiene acceso a la sala» |
+| `E999999_desconocido.png` | No existe | «Credencial no reconocida» |
+| `ajeno_web.png`, `antiguo_detalle.png` | No son credenciales de LabAccess | «Código no reconocido», y no abre nada |
+
+Cada fichaje aparece en la lista al pulsar «Recargar», como «Entrada · E000101»
+o «Salida · E000101».
+
+**Sin red** (modo avión: `adb shell cmd connectivity airplane-mode enable`), la
+aplicación no puede consultar quién es y ofrece «Guardar fichaje sin conexión».
+El fichaje queda cifrado en el terminal y la lista marca cuántos hay pendientes.
+Al volver la red (`... airplane-mode disable`), «Recargar» los envía y aparecen
+en la lista como diferidos, con la hora del terminal.
 
 **Si aparece «No se ha podido conectar»:** el backend no está en marcha en el 8080,
 el emulador se ha reiniciado y falta repetir el apartado 2, o el certificado del
