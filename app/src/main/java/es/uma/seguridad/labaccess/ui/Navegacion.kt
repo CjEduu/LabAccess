@@ -64,10 +64,10 @@ fun Navegacion(
         // [P3.3] Lector QR: la función que justifica el permiso de cámara.
         composable("escaner") {
             PantallaEscaner(
-                onCodigoValido = { identificador ->
+                onCodigoValido = { codigo ->
                     // Navegación INTERNA: el QR no lanza ningún Intent. El
                     // escáner sale de la pila para no volver a leer el mismo código.
-                    navController.navigate("detalle/$identificador") {
+                    navController.navigate("credencial/$codigo") {
                         popUpTo("escaner") { inclusive = true }
                     }
                 },
@@ -94,6 +94,12 @@ fun Navegacion(
                 estadoFichaje = estadoFichaje,
                 onConsultar = { vistaModelo.consultarEmpleado(it) },
                 onFichar = { vistaModelo.fichar(it) },
+                onEscanearOtra = {
+                    vistaModelo.limpiarFichaje()
+                    navController.navigate("escaner") {
+                        popUpTo("credencial/{codigo}") { inclusive = true }
+                    }
+                },
                 onVolver = {
                     vistaModelo.limpiarFichaje()
                     navController.popBackStack()

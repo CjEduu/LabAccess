@@ -61,16 +61,18 @@ import java.util.concurrent.Executors
    - No se guarda ninguna imagen. Sólo se usa Preview (en pantalla) e
      ImageAnalysis (en memoria, fotograma a fotograma). No hay ImageCapture,
      ni ficheros, ni red: ZXing decodifica en el propio terminal.
-   - Lo leído es una entrada externa y se valida en EntradaExterna.idDesdeQr.
-     Un QR válido NO lanza ningún Intent: navega dentro de la aplicación a la
-     misma pantalla de detalle, que sigue pidiendo el registro al servidor
-     con el token del vigilante. Un QR no autoriza nada por sí mismo.
+   - Lo leído es una entrada externa y se valida en EntradaExterna.codigoDesdeQr.
+     Desde el fichaje con QR, el QR es la credencial de un empleado y solo
+     lleva su código. Un QR válido NO lanza ningún Intent ni ficha nada: navega
+     dentro de la aplicación a la pantalla de la credencial, que pregunta al
+     servidor quién es y espera a que el vigilante confirme la entrada o la
+     salida. Un QR no autoriza nada por sí mismo.
    ========================================================================== */
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaEscaner(
-    onCodigoValido: (Int) -> Unit,
+    onCodigoValido: (String) -> Unit,
     onVolver: () -> Unit
 ) {
     val contexto = LocalContext.current
@@ -139,8 +141,8 @@ fun PantallaEscaner(
                     VistaCamara(
                         modifier = Modifier.fillMaxSize(),
                         onLeido = { texto ->
-                            val id = EntradaExterna.idDesdeQr(texto)
-                            if (id != null) onCodigoValido(id) else codigoRechazado = true
+                            val codigo = EntradaExterna.codigoDesdeQr(texto)
+                            if (codigo != null) onCodigoValido(codigo) else codigoRechazado = true
                         }
                     )
                     MarcoVisorQr(

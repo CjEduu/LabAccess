@@ -293,14 +293,14 @@ dispositivos.
 | El artefacto publicado no declara `android:debuggable` | Cumplido | El manifiesto fusionado de `release` no lo lleva. Se confirma desde dentro: la medida del apartado 4.7 distingue la release de la variante de depuración |
 | El artefacto publicado no lleva anclas de confianza de laboratorio | Cumplido | Ver 3.1: la release solo confía en las autoridades del sistema; `cert_laboratorio.pem` y `<debug-overrides>` viven en `src/debug` |
 | Ningún componente innecesario está exportado | Cumplido | Exportados: `MainActivity` (lanzador y enlace profundo, necesarios) y `ProfileInstallReceiver`, que trae `profileinstaller` y exige el permiso `DUMP`, que solo tienen el shell y el sistema. El resto (`InitializationProvider`, `MetadataHolderService` de CameraX, `MultiInstanceInvalidationService` de Room) lleva `exported="false"`. Ver 4.2 |
-| Cada permiso tiene justificación en una frase | Cumplido | Ver 4.3. `ACCESS_NETWORK_STATE`, que entraba con CameraX a través de `media3-common` sin uso nuestro, se retira con `tools:node="remove"`. Comprobado en el emulador sin el permiso: el lector abre la cámara, lee un QR válido y abre su registro, y rechaza uno ajeno |
+| Cada permiso tiene justificación en una frase | Cumplido | Ver 4.3. `ACCESS_NETWORK_STATE`, que entraba con CameraX a través de `media3-common` sin uso nuestro, se retira con `tools:node="remove"`. Comprobado en el emulador sin el permiso: el lector abre la cámara, lee un QR válido y rechaza uno ajeno (prueba de P3.3, con el QR del detalle; se repite con la credencial del fichaje) |
 | El manifiesto fusionado del artefacto se ha revisado entero | Cumplido | `app/build/intermediates/merged_manifest/release/.../AndroidManifest.xml` con `manifest-merger-release-report.txt` para saber de dónde viene cada línea |
-| Las entradas por Intent y enlace profundo se validan y se han probado con datos anómalos | Cumplido | `ui/EntradaExterna.kt` es el único sitio que decide qué es un identificador válido, para el enlace profundo y para el QR. 6 pruebas unitarias (`EntradaExternaTest.kt`) y dos rondas de enlaces anómalos en el emulador sin ningún cierre. Ver 4.4 |
+| Las entradas por Intent y enlace profundo se validan y se han probado con datos anómalos | Cumplido | `ui/EntradaExterna.kt` es el único sitio que decide qué es válido: el identificador del enlace profundo, el código de empleado del QR y el de la ruta interna de la credencial. 7 pruebas unitarias (`EntradaExternaTest.kt`) y dos rondas de enlaces anómalos en el emulador sin ningún cierre. Ver 4.4 |
 | Ningún componente reenvía Intents sin comprobar destino | Cumplido | La aplicación no reenvía ningún Intent recibido. El único que crea es `ACTION_APPLICATION_DETAILS_SETTINGS` con `package:` de la propia aplicación (lector QR, si el permiso se denegó para siempre). El QR no lanza Intents: navega dentro del grafo |
 | Los testigos de acción son inmutables y con destino explícito | No aplica | No hay ningún `PendingIntent` en el código (`grep -rn PendingIntent app/src/main/java` vacío): ni notificaciones, ni alarmas, ni widgets |
 | Las copias de seguridad están controladas, en las dos versiones de las reglas | Cumplido | `allowBackup="false"` y todo excluido en `data_extraction_rules.xml` (Android 12+) y `backup_rules.xml` (11 y anteriores). Ver 2.4 |
 | No hay registros con información sensible en la versión publicada | Cumplido, con una excepción declarada | `datos/Registro.kt` solo escribe `d`, `i` y `w` con `BuildConfig.DEBUG`; el interceptor de OkHttp ni se añade en la release y R8 lo elimina (0 apariciones de `HttpLoggingInterceptor` en `mapping.txt`). Excepción deliberada: la medida de resiliencia escribe con `Log` en publicación (4.7) |
-| Las pantallas sensibles no aparecen en la vista de recientes | Cumplido | La lista y el detalle, las dos pantallas que muestran quién entró y cuándo, usan `VentanaSegura()` (`FLAG_SECURE`): no salen en recientes ni admiten capturas (las dos, comprobadas en el emulador con la release: captura en negro en la lista, en el detalle, al volver a la lista y en la miniatura de recientes). El resto (acceso, puerta biométrica, lector QR) no muestra datos de terceros y sigue permitiendo capturas. `VentanaSegura` cuenta las pantallas que la piden para que, al pasar de una a otra, la que sale no quite la marca a la que entra |
+| Las pantallas sensibles no aparecen en la vista de recientes | Cumplido | La lista y el detalle, las dos pantallas que muestran quién entró y cuándo, y la de la credencial leída con el QR (nombre y departamento del empleado) usan `VentanaSegura()` (`FLAG_SECURE`): no salen en recientes ni admiten capturas (las dos, comprobadas en el emulador con la release: captura en negro en la lista, en el detalle, al volver a la lista y en la miniatura de recientes). El resto (acceso, puerta biométrica y la vista de la cámara del lector) no muestra datos de terceros y sigue permitiendo capturas. `VentanaSegura` cuenta las pantallas que la piden para que, al pasar de una a otra, la que sale no quite la marca a la que entra |
 | El portapapeles y las notificaciones se han revisado, aunque sea para declarar que no aplican | No aplica | Ver 4.5: no hay ninguna API de portapapeles ni de notificaciones, ni `POST_NOTIFICATIONS` en el manifiesto fusionado. La contraseña usa `PasswordVisualTransformation`, que en Compose no deja copiar ni cortar |
 | Las dependencias tienen versión fija y están inventariadas | Cumplido | 24 declaradas, 178 módulos en el classpath de publicación, ninguna versión abierta. Inventario en [inventario_dependencias.md](inventario_dependencias.md) y resumen en 4.6 |
 | La reducción de código está activa y cada regla de conservación tiene su motivo escrito | Cumplido | R8 activo para toda la aplicación (sin `packageScope`). Tres reglas propias, cada una con su motivo en `app/src/main/keepRules/reglas.keep`; R8 aplicó 118 `-keep` en total. Ver 4.6 |
@@ -327,7 +327,7 @@ el manifiesto.
 | Permiso | Origen | Justificación |
 |---|---|---|
 | `INTERNET` | Nuestro | Hablar con el backend (inicio de sesión y registros), siempre por HTTPS anclado |
-| `CAMERA` | Nuestro | Leer el QR de la credencial del empleado en `ui/PantallaEscaner.kt`. Se pide solo al abrir el lector; si se deniega, el resto funciona y la pantalla lo explica. `uses-feature` con `required="false"`: se instala también en terminales sin cámara |
+| `CAMERA` | Nuestro | Leer el QR de la credencial del empleado en `ui/PantallaEscaner.kt` para registrar su entrada o su salida. Se pide solo al abrir el lector; si se deniega, el resto funciona y la pantalla lo explica. `uses-feature` con `required="false"`: se instala también en terminales sin cámara |
 | `USE_BIOMETRIC` | `androidx.biometric` | El diálogo biométrico que libera la clave del Keystore (apartado 2) |
 | `…DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | `androidx.core` | Permiso propio con `protectionLevel="signature"` que AndroidX usa para registrar receptores dinámicos no exportados. Solo lo tienen aplicaciones con nuestra firma |
 | `ACCESS_NETWORK_STATE` | `androidx.media3:media3-common`, vía `camera-view` → `camera-video` | **Retirado** con `tools:node="remove"`. Permiso normal (no peligroso) que media3 usa para observar el tipo de red al reproducir; el lector no reproduce vídeo y ninguna línea nuestra lo usa. Comprobado: desaparece del manifiesto fusionado y del paquete instalado, y en el artefacto reducido no queda ninguna llamada a `ConnectivityManager` ni `NetworkTypeObserver` (R8 ya había eliminado ese código). Comprobado en ejecución, con la release y sin el permiso: el lector leyó `appsegura://detalle/2` desde la cámara virtual del emulador y abrió el registro 2 (el backend recibió `GET /api/elementos/2`), y rechazó un QR ajeno con «Código no reconocido» |
@@ -343,31 +343,44 @@ contenido del QR se trata como entrada externa (4.4).
 
 ### 4.4 Entrada externa: enlace profundo y QR
 
-Hay dos puertas por las que llega un identificador de registro escrito por
-alguien que no es la aplicación: el enlace profundo `appsegura://detalle/{id}`,
-que puede invocar cualquier aplicación del terminal, y el QR, que cualquiera
-puede imprimir y poner delante de la cámara de la garita. Las dos pasan por
+Hay dos puertas por las que llega un dato escrito por alguien que no es la
+aplicación: el enlace profundo `appsegura://detalle/{id}`, que puede invocar
+cualquier aplicación del terminal, y el QR, que cualquiera puede imprimir y
+poner delante de la cámara de la garita. Las dos pasan por
 `ui/EntradaExterna.kt`:
 
 - **Enlace profundo.** `NavType.IntType` ya descarta lo que no es un entero, pero no el rango: `appsegura://detalle/-1` llegaba al servidor. Ahora `idRegistro()` rechaza todo lo que no sea positivo y la pantalla muestra «Registro no válido» sin hacer ninguna petición.
-- **QR.** Se acepta solo `appsegura://detalle/` seguido de 1 a 9 cifras sin signo ni ceros a la izquierda, comparado entero, con un máximo de 64 caracteres. Cualquier otra cosa (otra URL, otro esquema, texto, números fuera de rango) se descarta sin mostrarla ni registrarla, y el QR no lanza ningún Intent: navega dentro de la aplicación.
+- **QR.** Desde el fichaje con QR, el QR es la credencial de un empleado y solo lleva su código: se acepta solo `appsegura://credencial/` seguido de `E` y 6 cifras, comparado entero, con un máximo de 64 caracteres. Cualquier otra cosa (otra URL, otro esquema, el antiguo enlace del detalle, minúsculas, parámetros, cifras no ASCII) se descarta sin mostrarla ni registrarla, y el QR no lanza ningún Intent: navega dentro de la aplicación a la pantalla de la credencial.
+- **Ruta interna de la credencial.** `credencial/{codigo}` no tiene enlace profundo, así que ninguna otra aplicación puede abrir la pantalla de fichaje. Aun así, el código se vuelve a validar al llegar (`codigoEmpleado()`), como el identificador del detalle.
 
-Pruebas: 6 pruebas unitarias en `app/src/test/.../EntradaExternaTest.kt`, todas
-correctas: 3 de `EntradaExternaTest` sobre la validación y 3 de `LectorQrTest`,
-que generan un QR, lo decodifican con ZXing y lo pasan por la misma validación.
-Además, en el emulador las dos rondas de enlaces del material (un
-identificador válido, uno inexistente `999999`, `../../etc/passwd`, `-1` y un
-número de 20 cifras) sin ningún cierre; el `-1` ya no aparece en el registro del
-servidor.
+**Un QR válido no ficha nada.** La pantalla de la credencial pregunta al
+servidor quién es el dueño del código (nombre, departamento, si puede entrar y
+si está dentro) y muestra un botón que dice qué se va a registrar, «Registrar
+ENTRADA» o «Registrar SALIDA». El fichaje solo se envía cuando el vigilante lo
+confirma, después de comprobar que la persona que tiene delante es la de la
+pantalla. Si el servidor dice que no está autorizada, no se ofrece el botón.
+Tras registrar, el botón desaparece, de modo que un segundo toque no ficha dos
+veces. Sin red no se puede saber quién es: la pantalla lo dice y permite
+guardar el fichaje en la cola cifrada para enviarlo después, y entonces es el
+servidor quien lo acepta o lo rechaza.
 
-Lo que esto **no** hace: decidir si el registro pertenece a este vigilante. Eso
-es autorización y vive en el servidor (riesgo 6).
+Pruebas: 7 pruebas unitarias en `app/src/test/.../EntradaExternaTest.kt`, todas
+correctas: 4 de `EntradaExternaTest` sobre la validación (enlace profundo,
+código de empleado de la ruta interna, QR válido y una veintena de QR anómalos)
+y 3 de `LectorQrTest`, que generan un QR, lo decodifican con ZXing y lo pasan
+por la misma validación. Además, en el emulador las dos rondas de enlaces del
+material (un identificador válido, uno inexistente `999999`,
+`../../etc/passwd`, `-1` y un número de 20 cifras) sin ningún cierre; el `-1`
+ya no aparece en el registro del servidor.
+
+Lo que esto **no** hace: decidir si el registro pertenece a este vigilante ni si
+el empleado puede entrar. Eso es autorización y vive en el servidor (riesgo 6).
 
 ### 4.5 Las cinco fugas que no se cierran cifrando
 
 | Fuga | Estado | Cómo se ha comprobado |
 |---|---|---|
-| Pantalla: vista de recientes y capturas | Cerrada en la lista y en el detalle | `VentanaSegura()` pone `FLAG_SECURE` en las dos pantallas con registros y lo quita al salir de la última. En el emulador, el detalle sale en blanco en recientes |
+| Pantalla: vista de recientes y capturas | Cerrada en la lista, el detalle y la credencial | `VentanaSegura()` pone `FLAG_SECURE` en las dos pantallas con registros y en la de la credencial leída con el QR, y lo quita al salir de la última. En el emulador, el detalle sale en blanco en recientes |
 | Registros de la versión publicada | Cerrada, con la excepción de la medida de resiliencia | `Log.*` sustituido por `Registro.*`; el interceptor de red solo se añade en depuración y no está en el artefacto |
 | Copias de seguridad | Cerrada | Apartado 2.4 |
 | Portapapeles | No aplica | `grep` de `ClipboardManager`, `setPrimaryClip`, `LocalClipboard` y `SelectionContainer` vacío. Ningún texto de la aplicación se puede seleccionar, y el campo de contraseña usa `PasswordVisualTransformation`, que en Compose desactiva copiar y cortar |
@@ -449,8 +462,9 @@ registra, no bloquea.**
 4. **El borrado de ficheros no es seguro a nivel físico**, aunque lo borrado ya estaba cifrado.
 5. **No se ha comprobado si la clave está respaldada por hardware.**
 6. **El servidor no comprueba la autorización.** `GET /api/elementos/{id}` devuelve registros de otros vigilantes y `GET /api/admin/usuarios` no comprueba el rol. Además guarda las contraseñas sin resumen ni sal. Es el backend común de la asignatura y no se ha modificado; la aplicación no puede compensarlo.
-7. **El contenido de un QR lo escribe cualquiera.** El permiso de cámara ya está justificado: en P3.3 se implementó el lector de credenciales (4.3). Quien imprima un QR y lo ponga delante del terminal solo consigue abrir el detalle de un identificador válido, igual que con el enlace profundo (4.4); todo lo demás se descarta sin mostrarlo. El permiso `ACCESS_NETWORK_STATE` que traía CameraX por `media3-common` se ha retirado (4.3).
+7. **El contenido de un QR lo escribe cualquiera.** El permiso de cámara está justificado por el lector de credenciales (4.3). Quien imprima un QR y lo ponga delante del terminal solo consigue que la aplicación pregunte al servidor por un código de empleado con el formato correcto; todo lo demás se descarta sin mostrarlo (4.4). El QR no ficha nada sin que el vigilante lo confirme. El permiso `ACCESS_NETWORK_STATE` que traía CameraX por `media3-common` se ha retirado (4.3).
 8. **La ofuscación no oculta lo esencial.** El modelo de datos, la dirección del servidor, la ruta del enlace profundo, los textos de la interfaz y la medida de resiliencia se leen en el artefacto reducido (4.6 y 4.7). Se acepta porque ningún secreto depende de que no se lean.
 9. **`FLAG_SECURE` no protege de todo.** Lista y detalle no salen en recientes ni en capturas, pero se pueden fotografiar con otro teléfono y un servicio de accesibilidad lee el texto sin pasar por la imagen.
 10. **Portapapeles: no aplica hoy.** Ningún texto de la aplicación se puede seleccionar ni copiar, y el campo de contraseña no deja copiar ni cortar (4.5). El riesgo aparecería si alguien añade un `SelectionContainer` o un botón de copiar en la lista o el detalle: cualquier aplicación en primer plano o el teclado podrían leer lo copiado. Una funcionalidad así tendría que marcar el contenido como sensible (`EXTRA_IS_SENSITIVE`) o no existir.
 11. **Notificaciones: no aplica hoy.** La aplicación no publica notificaciones ni declara `POST_NOTIFICATIONS` (4.5). Si se añadieran, por ejemplo para avisar de una entrada, no podrían llevar el nombre ni la hora en la pantalla de bloqueo (`VISIBILITY_PRIVATE` o `SECRET`), y cualquier `PendingIntent` tendría que ser inmutable y con destino explícito.
+12. **Una credencial QR se puede fotografiar y reutilizar.** El QR es estático y solo lleva el código del empleado: quien lo copie puede presentarlo como si fuera suyo. Se acepta porque el fichaje no es automático: el vigilante ve en pantalla el nombre y el departamento que da el servidor, y tiene que confirmar con la persona delante. Además, el servidor comprueba que el empleado está autorizado y deja registrado qué vigilante hizo cada fichaje y cuándo. Lo que no cubre es un vigilante que confirme sin mirar; un QR con caducidad o firmado por el servidor lo evitaría, a costa de que la credencial deje de ser una tarjeta impresa.
