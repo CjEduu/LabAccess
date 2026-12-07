@@ -1,6 +1,11 @@
 package es.uma.seguridad.labaccess.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,17 +72,35 @@ fun PantallaDetalle(
     LaunchedEffect(id) { if (id != null) onCargar(id) }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(if (id != null) "Registro $id" else "Registro no válido") },
+                title = {
+                    Text(
+                        text = if (id != null) "Registro #$id" else "Registro no válido",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                ),
                 navigationIcon = {
-                    TextButton(onClick = onVolver) { Text("Volver") }
+                    IconButton(onClick = onVolver) {
+                        Icon(
+                            imageVector = Iconos.Volver,
+                            contentDescription = "Volver",
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             )
         }
     ) { relleno ->
         Box(
-            modifier = Modifier.fillMaxSize().padding(relleno),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(relleno),
             contentAlignment = Alignment.Center
         ) {
             /*
@@ -88,32 +111,127 @@ fun PantallaDetalle(
              * else: allí un estado nuevo pasaría desapercibido.
              */
             if (id == null) {
-                Text(
-                    text = "Ha ocurrido un error. Inténtalo de nuevo.",
-                    color = MaterialTheme.colorScheme.error
+                BannerError(
+                    mensaje = "Ha ocurrido un error. Inténtalo de nuevo.",
+                    modifier = Modifier
+                        .widthIn(max = 380.dp)
+                        .padding(24.dp)
                 )
                 return@Box
             }
             when (estado) {
-                is EstadoUi.Reposo -> CircularProgressIndicator()
-                is EstadoUi.Cargando -> CircularProgressIndicator()
+                is EstadoUi.Reposo -> CircularProgressIndicator(
+                    strokeWidth = 2.5.dp,
+                    modifier = Modifier.size(32.dp)
+                )
 
-                is EstadoUi.Error -> Text(
-                    text = mensajeDeError(estado.motivo),
-                    color = MaterialTheme.colorScheme.error
+                is EstadoUi.Cargando -> CircularProgressIndicator(
+                    strokeWidth = 2.5.dp,
+                    modifier = Modifier.size(32.dp)
+                )
+
+                is EstadoUi.Error -> BannerError(
+                    mensaje = mensajeDeError(estado.motivo),
+                    modifier = Modifier
+                        .widthIn(max = 380.dp)
+                        .padding(24.dp)
                 )
 
                 is EstadoUi.Exito -> Column(
-                    modifier = Modifier.fillMaxSize().padding(24.dp)
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Text(estado.datos.persona, style = MaterialTheme.typography.titleLarge)
-                    Spacer(Modifier.height(12.dp))
-                    Text(estado.datos.detalle, style = MaterialTheme.typography.bodyLarge)
-                    Spacer(Modifier.height(12.dp))
-                    Text(estado.datos.fecha, style = MaterialTheme.typography.labelMedium)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Surface(
+                                modifier = Modifier.size(52.dp),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = inicialDe(estado.datos.persona),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = estado.datos.persona,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer
+                                ) {
+                                    Text(
+                                        text = "Acceso #${estado.datos.id}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(modifier = Modifier.padding(20.dp)) {
+                            CampoDetalle(
+                                etiqueta = "DETALLE",
+                                valor = estado.datos.detalle
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 16.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant
+                            )
+                            CampoDetalle(
+                                etiqueta = "FECHA",
+                                valor = estado.datos.fecha
+                            )
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CampoDetalle(
+    etiqueta: String,
+    valor: String
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = etiqueta,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = valor,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 

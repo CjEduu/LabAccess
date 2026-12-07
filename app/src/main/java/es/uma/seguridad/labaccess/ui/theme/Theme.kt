@@ -1,6 +1,5 @@
 package es.uma.seguridad.labaccess.ui.theme
 
-import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -9,35 +8,59 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+    primary = AzulHielo,
+    onPrimary = SobreAzulHielo,
+    primaryContainer = AzulMarinoContenedorOscuro,
+    onPrimaryContainer = SobreAzulMarinoContenedorOscuro,
+    secondary = TurquesaClaro,
+    onSecondary = SobreTurquesaClaro,
+    secondaryContainer = TurquesaContenedorOscuro,
+    onSecondaryContainer = SobreTurquesaContenedorOscuro,
+    background = FondoOscuro,
+    onBackground = TextoPrincipalOscuro,
+    surface = SuperficieOscura,
+    onSurface = TextoPrincipalOscuro,
+    surfaceVariant = SuperficieVarianteOscura,
+    onSurfaceVariant = TextoSecundarioOscuro,
+    outline = BordeOscuro,
+    outlineVariant = BordeOscuro,
+    error = ErrorOscuro,
+    onError = SobreErrorOscuro,
+    errorContainer = ErrorContenedorOscuro,
+    onErrorContainer = SobreErrorContenedorOscuro
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
+    primary = AzulMarino,
     onPrimary = Color.White,
+    primaryContainer = AzulMarinoContenedor,
+    onPrimaryContainer = SobreAzulMarinoContenedor,
+    secondary = TurquesaSobrio,
     onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+    secondaryContainer = TurquesaContenedor,
+    onSecondaryContainer = SobreTurquesaContenedor,
+    background = FondoClaro,
+    onBackground = TextoPrincipalClaro,
+    surface = SuperficieClara,
+    onSurface = TextoPrincipalClaro,
+    surfaceVariant = SuperficieVarianteClara,
+    onSurfaceVariant = TextoSecundarioClaro,
+    outline = BordeClaro,
+    outlineVariant = BordeClaro,
+    error = ErrorClaro,
+    onError = Color.White,
+    errorContainer = ErrorContenedorClaro,
+    onErrorContainer = SobreErrorContenedorClaro
 )
 
 @Composable
 fun LabAccessTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {
