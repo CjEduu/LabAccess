@@ -35,7 +35,7 @@ Lo que **existe** hoy, para no confundir al lector con lo previsto:
 - Los registros se leen del servidor y se guardan en una copia local cifrada que vive lo mismo que la sesión.
 - La credencial del empleado es un QR con su código y nada más (`appsegura://credencial/E` y seis cifras). La aplicación lo valida, pide al servidor el nombre, el departamento y si está autorizado, y no ficha nada sin la confirmación del vigilante (4.4). El QR ya no abre el detalle; el enlace profundo `appsegura://detalle/{id}` sigue como estaba.
 - **El servidor decide** si el fichaje es una entrada o una salida y pone la hora. El vigilante que ficha sale del token, nunca de lo que envía la aplicación.
-- **Hay cola de fichajes sin conexión.** Si no hay red, el fichaje se guarda cifrado en la misma base de la sesión, separado por vigilante, y se envía al volver a la lista con la hora del terminal; el servidor lo marca como diferido. La cola vive lo mismo que la sesión: al cerrarla se borra, y la aplicación avisa antes si quedan fichajes sin enviar (2.3).
+- **Hay cola de fichajes sin conexión.** Sin red no se puede consultar quién es el dueño de la credencial; si el vigilante conoce a la persona, puede guardar el fichaje igualmente. Se guarda cifrado en la misma base de la sesión, separado por vigilante, y se envía al volver a la lista con la hora del terminal; el servidor lo marca como diferido. La cola vive lo mismo que la sesión: al cerrarla se borra, y la aplicación avisa antes si quedan fichajes sin enviar (2.3).
 - No hay claves de apertura ni comunicación con cerraduras: fichar no abre ninguna puerta.
 
 ### 1.2 Activos
@@ -77,7 +77,8 @@ huella para abrir la clave del Keystore.
 Contra los dos adversarios nuevos (6 y 7), la aplicación no puede comprobar que
 la persona es la de la credencial ni que la hora del terminal es la buena. Lo que
 se hace es que el vigilante confirme con la persona delante y vea su nombre y su
-departamento, que el servidor compruebe la autorización y ponga la hora de los
+departamento (sin red no los ve y responde él de conocer a la persona), que el
+servidor compruebe la autorización y ponga la hora de los
 fichajes en línea, que los enviados desde la cola lleguen marcados como diferidos
 y que cada fichaje quede a nombre del vigilante del token. Lo que queda abierto se
 declara en el apartado 5.
