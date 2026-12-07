@@ -112,10 +112,10 @@ adb shell am start -a android.intent.action.VIEW -d "appsegura://detalle/2" es.u
 
 | Requisito | Responsable | Dónde está | Estado |
 | :--- | :--- | :--- | :--- |
-| Autenticación de usuario | Jorge Manuel Gutiérrez Melgar | `datos/Repositorio.kt` (`iniciarSesion`, `cerrarSesion`), `ui/PantallaLogin.kt` | Funciona, sin proteger |
-| Almacenamiento local de datos sensibles | Ignacio Ferrer Téllez | `datos/SesionLocal.kt`, `datos/BaseDatos.kt` | Funciona, en claro |
-| Llamada a una API remota | Eduardo Jiliberto Cañizal | `datos/ApiServicio.kt`, `datos/Repositorio.kt` (`obtenerRegistros`, `obtenerRegistro`) | Funciona, por HTTP |
-| Permiso peligroso justificado | Pablo Cervantes Pardo | `ui/PantallaEscaner.kt`, `ui/EntradaExterna.kt`, `AndroidManifest.xml` | Lector QR de credenciales (CameraX + ZXing, sin red) desde P3.3. El permiso se pide al abrir el lector; si se deniega, el resto sigue funcionando. El contenido del QR se valida como entrada externa |
+| Autenticación de usuario | Jorge Manuel Gutiérrez Melgar | `datos/Repositorio.kt` (`iniciarSesion`, `cerrarSesion`), `ui/PantallaLogin.kt`, `ui/PuertaBiometrica.kt`, `ui/Navegacion.kt`, `ui/PantallaLista.kt` | Sesión desbloqueada con huella (P3.1). En el fichaje, un 401 devuelve al login y cierra la sesión; la cola solo se envía con el token del vigilante que la llenó. Al salir con fichajes sin enviar, la lista avisa antes |
+| Almacenamiento local de datos sensibles | Ignacio Ferrer Téllez | `datos/SesionLocal.kt`, `datos/Cripto.kt`, `datos/BaseDatos.kt`, `datos/ColaFichajes.kt` | Sesión y base cifradas (Keystore + SQLCipher) desde P3.1. La cola de fichajes sin red va en la misma base cifrada, separada por vigilante, y se borra al cerrar sesión |
+| Llamada a una API remota | Eduardo Jiliberto Cañizal | `datos/ApiServicio.kt`, `datos/Repositorio.kt` (`obtenerRegistros`, `obtenerRegistro`, `consultarEmpleado`, `fichar`, `sincronizarPendientes`) | HTTPS con anclaje a la autoridad del laboratorio desde P3.2. Consulta del empleado y envío de fichajes; sin red, el fichaje se encola y se envía después con la hora del terminal |
+| Permiso peligroso justificado | Pablo Cervantes Pardo | `ui/PantallaEscaner.kt`, `ui/EntradaExterna.kt`, `ui/PantallaCredencial.kt`, `AndroidManifest.xml` | Lector QR de credenciales (CameraX + ZXing, sin red) desde P3.3. El permiso se pide al abrir el lector; si se deniega, el resto sigue funcionando. El QR de la credencial (`appsegura://credencial/E` y seis cifras) se valida como entrada externa y no se ficha sin la confirmación del vigilante |
 
 ### Documentación
 * [Inventario de datos sensibles](docs/inventario_datos_sensibles.md): tabla de la sección 6.2 de P2.2.

@@ -17,21 +17,26 @@ referencia de los datos y se mantiene al día con este documento.
 
 ## 1. La aplicación y su modelo de amenazas
 
-> Revisado al cerrar P3.3.
+> Revisado al añadir el fichaje con QR, después de P3.3.
 
 ### 1.1 Qué hace hoy la aplicación
 
 El personal de seguridad de un laboratorio la usa en los terminales de los
 puntos de paso. El vigilante inicia sesión con su usuario y contraseña, consulta
 el listado de registros de acceso a la sala (quién entró, con qué detalle y a qué
-hora) y abre el detalle de cada uno.
+hora) y abre el detalle de cada uno. Desde el fichaje con QR, además **registra
+las entradas y salidas**: escanea la credencial del empleado, la aplicación le
+enseña quién es y, cuando el vigilante lo confirma, el servidor anota la entrada
+o la salida.
 
 Lo que **existe** hoy, para no confundir al lector con lo previsto:
 
-- La identidad la valida el backend común de la asignatura. No hay integración con un directorio corporativo.
-- Los registros se leen del servidor y se guardan en una copia local cifrada que vive lo mismo que la sesión. **No hay cola de fichajes sin conexión**: sin red, la aplicación no registra nada.
-- La aplicación lee con la cámara el QR de la credencial (`appsegura://detalle/{id}`) y abre ese registro. Desde P3.3.
-- No hay claves de apertura ni comunicación con cerraduras.
+- La identidad la valida el backend del grupo, derivado del común de la asignatura. No hay integración con un directorio corporativo.
+- Los registros se leen del servidor y se guardan en una copia local cifrada que vive lo mismo que la sesión.
+- La credencial del empleado es un QR con su código y nada más (`appsegura://credencial/E` y seis cifras). La aplicación lo valida, pide al servidor el nombre, el departamento y si está autorizado, y no ficha nada sin la confirmación del vigilante (4.4). El QR ya no abre el detalle; el enlace profundo `appsegura://detalle/{id}` sigue como estaba.
+- **El servidor decide** si el fichaje es una entrada o una salida y pone la hora. El vigilante que ficha sale del token, nunca de lo que envía la aplicación.
+- **Hay cola de fichajes sin conexión.** Si no hay red, el fichaje se guarda cifrado en la misma base de la sesión, separado por vigilante, y se envía al volver a la lista con la hora del terminal; el servidor lo marca como diferido. La cola vive lo mismo que la sesión: al cerrarla se borra, y la aplicación avisa antes si quedan fichajes sin enviar (2.3).
+- No hay claves de apertura ni comunicación con cerraduras: fichar no abre ninguna puerta.
 
 ### 1.2 Activos
 
@@ -40,6 +45,9 @@ Lo que **existe** hoy, para no confundir al lector con lo previsto:
 | Token de sesión del vigilante | Quien lo tenga actúa como ese vigilante ante el servidor hasta que caduque |
 | Contraseña del vigilante | Da sesiones nuevas, y es probable que se reutilice en otros sistemas |
 | Registros de acceso | Dicen quién entra en una sala crítica y a qué hora: sirven para ocultar una entrada o planear una |
+| Fichajes, enviados y pendientes | Son la prueba de quién estaba dentro y desde cuándo. Uno falso o borrado da una coartada o esconde una presencia |
+| Datos de empleado (código, nombre, departamento, autorización, si está dentro) | Dicen quién puede entrar y quién está dentro ahora mismo |
+| Credencial QR del empleado | Quien la presenta ficha como ese empleado: el QR no lleva nada que lo ate a la persona |
 | Identidad, nombre y rol del vigilante | Permiten saber quién está de guardia y suplantarlo |
 | Metadatos de uso | Revelan horarios y turnos |
 
@@ -50,6 +58,8 @@ Lo que **existe** hoy, para no confundir al lector con lo previsto:
 3. **Un proceso con privilegios totales** (root) en el terminal.
 4. **Alguien conectado a la red del laboratorio**, que escucha o se interpone en el tráfico.
 5. **Un vigilante legítimo que quiere ver lo que no le corresponde**, con su propio token y la API del servidor.
+6. **Quien se presenta con la credencial de otro.** Basta una foto o una fotocopia del QR: el código no es secreto y se puede reutilizar. Busca entrar como un empleado autorizado o dejar constancia de que otro estaba dentro.
+7. **Quien quiere fichajes falsos o con la hora cambiada.** Un vigilante o quien tenga el terminal puede cortar la red, cambiar la hora del terminal y fichar: el fichaje se queda en la cola con esa hora y se envía después. También puede llamar a `POST /api/fichajes` con su token y una `hora_local` inventada, sin pasar por la aplicación.
 
 ### 1.4 Adversarios descartados
 
@@ -63,6 +73,14 @@ El adversario con root (1.3, número 3) sigue considerado, pero el endurecimient
 no lo frena: la medida de resiliencia solo registra (4.7) y quien controla el
 terminal puede leer la memoria del proceso (riesgo 2). Lo que se le exige es la
 huella para abrir la clave del Keystore.
+
+Contra los dos adversarios nuevos (6 y 7), la aplicación no puede comprobar que
+la persona es la de la credencial ni que la hora del terminal es la buena. Lo que
+se hace es que el vigilante confirme con la persona delante y vea su nombre y su
+departamento, que el servidor compruebe la autorización y ponga la hora de los
+fichajes en línea, que los enviados desde la cola lleguen marcados como diferidos
+y que cada fichaje quede a nombre del vigilante del token. Lo que queda abierto se
+declara en el apartado 5.
 
 ---
 
