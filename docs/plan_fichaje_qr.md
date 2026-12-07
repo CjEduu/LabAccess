@@ -4,8 +4,12 @@ Grupo: LabAccess · Fecha: 7 de diciembre de 2026
 
 Este documento reparte el trabajo para que los cuatro avancemos **a la vez**,
 cada uno con su IA y sus agentes, **sin tocar los mismos ficheros**, de forma
-que todo se fusione sin conflictos. Pasadle este fichero entero a vuestro
+que todo se junte sin conflictos. Pasadle este fichero entero a vuestro
 agente y decidle cuál es vuestro apartado.
+
+**Trabajamos los cuatro en la misma rama: `feature/qr-register`**, creada desde
+`main`. Cada uno sube ahí sus commits, y al terminar se abre **un solo PR**
+de `feature/qr-register` a `main`.
 
 ## Qué vamos a hacer
 
@@ -17,20 +21,20 @@ fichaje se guarda cifrado en una cola y se envía después.
 Es lo que dice el README desde el principio: consulta de autorizaciones,
 envío de eventos de acceso y cola de fichajes cuando cae la red.
 
-| Quién | Rol (README) | Rama | Parte |
-|---|---|---|---|
-| Pablo Cervantes Pardo (pcp) | Permiso peligroso (cámara) | `feature/fichaje-contrato` y después `feature/fichaje-qr` | Paso 0 y apartado 1 |
-| Eduardo Jiliberto Cañizal (Edu) | API remota | `feature/fichaje-api` | Apartado 2 |
-| Ignacio Ferrer Téllez (Nacho) | Almacenamiento local | `feature/fichaje-cola` | Apartado 3 |
-| Jorge Manuel Gutiérrez Melgar (diyi) | Autenticación | `feature/fichaje-sesion-docs` | Apartado 4 |
+| Quién | Rol (README) | Parte |
+|---|---|---|
+| Pablo Cervantes Pardo (pcp) | Permiso peligroso (cámara) | Paso 0 y apartado 1 |
+| Eduardo Jiliberto Cañizal (Edu) | API remota | Apartado 2 |
+| Ignacio Ferrer Téllez (Nacho) | Almacenamiento local | Apartado 3 |
+| Jorge Manuel Gutiérrez Melgar (diyi) | Autenticación | Apartado 4 |
 
 ---
 
 ## Paso 0 · Contrato (pcp, antes que nada)
 
-Un PR pequeño que solo deja **preparadas las piezas compartidas**, con
-funciones vacías marcadas `TODO(responsable)`. **Todos creáis vuestra rama
-desde `main` después de fusionar este PR.** A partir de ahí, nadie toca los
+El primer commit de `feature/qr-register`: solo deja **preparadas las piezas
+compartidas**, con funciones vacías marcadas `TODO(responsable)`. **Esperad a
+que esté subido y haced `git pull` antes de empezar.** A partir de ahí, nadie toca los
 ficheros de otro: si alguien necesita un cambio fuera de los suyos, se lo pide
 al dueño.
 
@@ -82,7 +86,7 @@ Las dos rutas exigen `Authorization: Bearer <token>`.
 
 ---
 
-## 1 · pcp · QR y cámara (`feature/fichaje-qr`)
+## 1 · pcp · QR y cámara
 
 **Ficheros:** `ui/EntradaExterna.kt`, `EntradaExternaTest.kt`, `ui/PantallaEscaner.kt` y `ui/PantallaCredencial.kt`.
 
@@ -108,7 +112,7 @@ Las dos rutas exigen `Authorization: Bearer <token>`.
   - probarlo todo en el emulador con la cámara virtual: con red, sin red, con el empleado no autorizado y con el QR ajeno;
   - volver a medir el 4.6 y el 4.7 sobre el APK definitivo.
 
-## 2 · Edu · API remota (`feature/fichaje-api`)
+## 2 · Edu · API remota
 
 **Ficheros:** `servidor.py` de `backend_grupo` (se reparte por privado, **nunca al repo**), la parte nueva de `datos/ApiServicio.kt`, `datos/Repositorio.kt` y `RepositorioTest.kt`.
 
@@ -126,7 +130,7 @@ Las dos rutas exigen `Authorization: Bearer <token>`.
 - **Documento de diseño:** apartado 3, que recoja los endpoints nuevos. Todo pasa por el mismo HTTPS anclado; no se cambian pines ni `10.0.2.2:8080`.
 - **Inventario:** mandadle a diyi el texto de la columna de tránsito para los fichajes.
 
-## 3 · Nacho · Almacenamiento local (`feature/fichaje-cola`)
+## 3 · Nacho · Almacenamiento local
 
 **Ficheros:** `datos/BaseDatos.kt`, la implementación en `datos/ColaFichajes.kt` y `ColaFichajesTest.kt` (nuevo).
 
@@ -142,7 +146,7 @@ Las dos rutas exigen `Authorization: Bearer <token>`.
 - **Inventario:** mandadle a diyi el texto de la columna de reposo para los fichajes.
 - **Comprobación con root**, como en P3.1 6.1: tras fichar sin red, la `.db` sigue sin poder abrirse y no aparece ningún código de empleado en claro.
 
-## 4 · diyi · Autenticación, integración y documento (`feature/fichaje-sesion-docs`)
+## 4 · diyi · Autenticación, integración y documento
 
 **Ficheros:** `ui/PantallaLista.kt`, `ui/PantallaDetalle.kt`, `ui/Navegacion.kt` (después del contrato es el único que la toca), `README.md`, `docs/Nota_de_puesta_en_marcha.md`, `docs/inventario_datos_sensibles.md` y los apartados 1 y 5 del documento de diseño.
 
@@ -158,20 +162,22 @@ Las dos rutas exigen `Authorization: Bearer <token>`.
   - README: requisitos;
   - nota de puesta en marcha: códigos de empleado de prueba y el `servidor.py` nuevo.
 - **Reparte el `backend_grupo` actualizado** por privado.
-- **Revisa y fusiona en orden:** contrato → Edu → Nacho → pcp → diyi.
+- **Al final abre el PR** de `feature/qr-register` a `main`, cuando estén las cuatro partes y la prueba en el emulador.
 
 ---
 
 ## Reglas para todos (también para vuestros agentes)
 
-- Cada uno en su rama desde `main` **después del contrato**, y solo con sus ficheros. Del documento de diseño, solo vuestro apartado.
-- Antes de abrir el PR, esto tiene que terminar en `BUILD SUCCESSFUL`, sin errores de lint:
+- Todos en `feature/qr-register`, **después del commit del contrato**, y solo con vuestros ficheros. Del documento de diseño, solo vuestro apartado.
+- Antes de empezar y antes de cada `git push`, haced `git pull --rebase` (solo reordena vuestros commits que aún no estén subidos). **Nunca `git push --force`** en esta rama.
+- Commits pequeños y con el nombre de la parte delante (por ejemplo, `QR: …`, `API: …`, `Cola: …`, `Sesión: …`).
+- Antes de cada `git push`, esto tiene que terminar en `BUILD SUCCESSFUL`, sin errores de lint, para no romper la rama a los demás:
 
   ```powershell
   .\gradlew.bat testDebugUnitTest assembleRelease lintRelease
   ```
 
-- PR a `main`, revisado por otro miembro.
+- Un solo PR de `feature/qr-register` a `main` al final, revisado por todos.
 - **Nunca al repo:** `backend_grupo`, claves `.pem`, `claves.properties` ni `*.jks`.
 - **Nunca:** ejecutar `generar_certificado.sh`, cambiar los pines o `10.0.2.2:8080`, ni firmar con la clave del grupo.
 - Nada de datos de empleados ni códigos en el logcat de la release.
