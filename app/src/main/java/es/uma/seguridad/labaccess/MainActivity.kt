@@ -53,6 +53,8 @@ class MainActivity : FragmentActivity() {
         val repositorio = Repositorio(
             api = ClienteRed.crear(),
             sesion = sesion,
+            // Fichaje con QR: TODO(Nacho) cambiar por ColaFichajesRoom.
+            cola = ColaFichajes.Vacia,
             proveedorDao = {
                 sesion.obtenerClaveBaseDatos()?.let { contrasena ->
                     BaseDatos.abrir(contextoApp, contrasena).registroAccesoDao()

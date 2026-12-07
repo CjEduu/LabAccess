@@ -31,6 +31,18 @@ class VistaModelo(private val repositorio: Repositorio) : ViewModel() {
     private val _estadoDetalle = MutableStateFlow<EstadoUi<RegistroAcceso>>(EstadoUi.Reposo)
     val estadoDetalle: StateFlow<EstadoUi<RegistroAcceso>> = _estadoDetalle.asStateFlow()
 
+    /* Fichaje con QR (contrato común, docs/plan_fichaje_qr.md). */
+
+    private val _estadoEmpleado = MutableStateFlow<EstadoUi<Empleado>>(EstadoUi.Reposo)
+    val estadoEmpleado: StateFlow<EstadoUi<Empleado>> = _estadoEmpleado.asStateFlow()
+
+    private val _estadoFichaje = MutableStateFlow<EstadoUi<ResultadoFichaje>>(EstadoUi.Reposo)
+    val estadoFichaje: StateFlow<EstadoUi<ResultadoFichaje>> = _estadoFichaje.asStateFlow()
+
+    /** Fichajes de este vigilante que esperan en la cola sin red. */
+    private val _pendientes = MutableStateFlow(0)
+    val pendientes: StateFlow<Int> = _pendientes.asStateFlow()
+
     fun entrar(usuario: String, clave: String) {
         viewModelScope.launch {
             _estadoLogin.value = EstadoUi.Cargando
@@ -49,6 +61,38 @@ class VistaModelo(private val repositorio: Repositorio) : ViewModel() {
         viewModelScope.launch {
             _estadoDetalle.value = EstadoUi.Cargando
             _estadoDetalle.value = repositorio.obtenerRegistro(id)
+        }
+    }
+
+    /** Consulta quién es el dueño de la credencial leída. */
+    fun consultarEmpleado(codigo: String) {
+        viewModelScope.launch {
+            _estadoFichaje.value = EstadoUi.Reposo
+            _estadoEmpleado.value = EstadoUi.Cargando
+            _estadoEmpleado.value = repositorio.consultarEmpleado(codigo)
+        }
+    }
+
+    /** Registra la entrada o la salida, después de que el vigilante confirme. */
+    fun fichar(codigo: String) {
+        viewModelScope.launch {
+            _estadoFichaje.value = EstadoUi.Cargando
+            _estadoFichaje.value = repositorio.fichar(codigo)
+            _pendientes.value = repositorio.contarPendientes()
+        }
+    }
+
+    /** Vacía la pantalla de credencial al salir de ella. */
+    fun limpiarFichaje() {
+        _estadoEmpleado.value = EstadoUi.Reposo
+        _estadoFichaje.value = EstadoUi.Reposo
+    }
+
+    /** Envía la cola sin red y actualiza el contador. */
+    fun sincronizar() {
+        viewModelScope.launch {
+            repositorio.sincronizarPendientes()
+            _pendientes.value = repositorio.contarPendientes()
         }
     }
 
@@ -74,6 +118,9 @@ class VistaModelo(private val repositorio: Repositorio) : ViewModel() {
         _estadoLogin.value = EstadoUi.Reposo
         _estadoLista.value = EstadoUi.Reposo
         _estadoDetalle.value = EstadoUi.Reposo
+        _estadoEmpleado.value = EstadoUi.Reposo
+        _estadoFichaje.value = EstadoUi.Reposo
+        _pendientes.value = 0
         viewModelScope.launch {
             repositorio.cerrarSesion()
         }

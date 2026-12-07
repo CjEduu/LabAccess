@@ -39,6 +39,16 @@ object EntradaExterna {
     fun idRegistro(valor: Int): Int? = valor.takeIf { it > 0 }
 
     /**
+     * Código de empleado de una credencial: "E" y 6 cifras (contrato común,
+     * docs/plan_fichaje_qr.md). Se usa al llegar a la ruta credencial/{codigo}
+     * para no confiar en lo que trae la navegación. Devuelve null si no encaja.
+     */
+    private val FORMATO_CODIGO_EMPLEADO = Regex("^E[0-9]{6}$")
+
+    fun codigoEmpleado(valor: String?): String? =
+        valor?.takeIf { FORMATO_CODIGO_EMPLEADO.matches(it) }
+
+    /**
      * Valida el texto leído de un QR. Devuelve el identificador si el código
      * es una credencial de LabAccess, o null para cualquier otra cosa: URL de
      * otra web, otro esquema, texto, números fuera de rango...

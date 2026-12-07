@@ -75,6 +75,32 @@ fun Navegacion(
             )
         }
 
+        /*
+         * Fichaje con QR (contrato común, docs/plan_fichaje_qr.md). Solo se
+         * llega desde el lector: esta ruta NO tiene enlace profundo, para que
+         * ninguna otra aplicación pueda abrir la pantalla de fichaje. El código
+         * se vuelve a validar al llegar, como el identificador del detalle.
+         */
+        composable(
+            route = "credencial/{codigo}",
+            arguments = listOf(navArgument("codigo") { type = NavType.StringType })
+        ) { entrada ->
+            val codigo = EntradaExterna.codigoEmpleado(entrada.arguments?.getString("codigo"))
+            val estadoEmpleado by vistaModelo.estadoEmpleado.collectAsState()
+            val estadoFichaje by vistaModelo.estadoFichaje.collectAsState()
+            PantallaCredencial(
+                codigo = codigo,
+                estadoEmpleado = estadoEmpleado,
+                estadoFichaje = estadoFichaje,
+                onConsultar = { vistaModelo.consultarEmpleado(it) },
+                onFichar = { vistaModelo.fichar(it) },
+                onVolver = {
+                    vistaModelo.limpiarFichaje()
+                    navController.popBackStack()
+                }
+            )
+        }
+
         composable(
             route = "detalle/{id}",
             arguments = listOf(navArgument("id") { type = NavType.IntType }),

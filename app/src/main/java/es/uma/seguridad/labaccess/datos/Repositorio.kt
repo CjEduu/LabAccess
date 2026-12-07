@@ -23,6 +23,12 @@ class Repositorio(
     private val api: ApiServicio,
     private val sesion: AlmacenSesion,
     /*
+     * Fichaje con QR: cola cifrada para los fichajes hechos sin red. Lleva
+     * valor por defecto para que las pruebas que no la usan no cambien, y va
+     * antes de proveedorDao para no romper la lambda final de las llamadas.
+     */
+    private val cola: ColaFichajes = ColaFichajes.Vacia,
+    /*
      * [P3.1] Antes se recibía el DAO ya construido. Ahora la base de datos
      * está cifrada con una contraseña que sólo existe tras desbloquear la
      * sesión con la huella, así que se pide cuando hace falta. Devuelve null
@@ -208,6 +214,55 @@ class Repositorio(
             } catch (e: Exception) {
                 Registro.w("Repositorio", "Fallo al obtener registro: ${e.javaClass.simpleName}")
                 EstadoUi.Error(MotivoError.Desconocido)
+            }
+        }
+
+    /* ----------------------------------------------------------------------
+       FICHAJE CON QR (contrato común, docs/plan_fichaje_qr.md)
+
+       Las tres primeras son de Edu. Hasta que estén devuelven un error y no
+       llaman a la red, para que la aplicación compile y no se caiga.
+       ---------------------------------------------------------------------- */
+
+    /**
+     * Quién es el dueño de una credencial. TODO(Edu): GET /api/empleados/{codigo}.
+     * 404 → CredencialDesconocida, 401 → SesionCaducada, sin red → SinConexion.
+     */
+    suspend fun consultarEmpleado(codigo: String): EstadoUi<Empleado> =
+        withContext(Dispatchers.IO) {
+            EstadoUi.Error(MotivoError.Desconocido)
+        }
+
+    /**
+     * Registra la entrada o la salida. TODO(Edu): POST /api/fichajes.
+     * 201 → Registrado, 403 → NoAutorizado, 404 → CredencialDesconocida,
+     * 401 → SesionCaducada. Sin red (IOException) → cola.encolar(...) y
+     * Pendiente. Un 5xx no se encola.
+     */
+    suspend fun fichar(codigo: String): EstadoUi<ResultadoFichaje> =
+        withContext(Dispatchers.IO) {
+            EstadoUi.Error(MotivoError.Desconocido)
+        }
+
+    /**
+     * Envía los fichajes de la cola de ESTE vigilante con su hora_local y quita
+     * los que el servidor acepta. Devuelve cuántos se han enviado.
+     * TODO(Edu). Se llama al cargar la lista.
+     */
+    suspend fun sincronizarPendientes(): Int =
+        withContext(Dispatchers.IO) {
+            0
+        }
+
+    /** Cuántos fichajes de este vigilante esperan en la cola. */
+    suspend fun contarPendientes(): Int =
+        withContext(Dispatchers.IO) {
+            val vigilante = sesion.obtenerUsuario() ?: return@withContext 0
+            try {
+                cola.cuantos(vigilante)
+            } catch (e: Exception) {
+                Registro.w("Repositorio", "Cola no disponible: ${e.javaClass.simpleName}")
+                0
             }
         }
 

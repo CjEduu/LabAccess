@@ -54,7 +54,9 @@ class RepositorioTest {
         var onLogin: suspend (PeticionLogin) -> RespuestaLogin = { error("No esperado") },
         var onRegistros: suspend (String) -> RespuestaRegistros = { error("No esperado") },
         var onRegistro: suspend (String, Int) -> RegistroAcceso = { _, _ -> error("No esperado") },
-        var onPerfil: suspend (String) -> Perfil = { error("No esperado") }
+        var onPerfil: suspend (String) -> Perfil = { error("No esperado") },
+        var onEmpleado: suspend (String, String) -> Empleado = { _, _ -> error("No esperado") },
+        var onFichar: suspend (String, PeticionFichaje) -> Fichaje = { _, _ -> error("No esperado") }
     ) : ApiServicio {
         var llamadas = 0
         override suspend fun login(peticion: PeticionLogin): RespuestaLogin {
@@ -72,6 +74,14 @@ class RepositorioTest {
         override suspend fun perfil(autorizacion: String): Perfil {
             llamadas++
             return onPerfil(autorizacion)
+        }
+        override suspend fun empleado(autorizacion: String, codigo: String): Empleado {
+            llamadas++
+            return onEmpleado(autorizacion, codigo)
+        }
+        override suspend fun fichar(autorizacion: String, peticion: PeticionFichaje): Fichaje {
+            llamadas++
+            return onFichar(autorizacion, peticion)
         }
     }
 

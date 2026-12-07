@@ -180,7 +180,9 @@ private fun mensajeDeErrorLista(motivo: MotivoError): String = when (motivo) {
     MotivoError.SinConexion -> "No se ha podido conectar. Inténtalo de nuevo."
     MotivoError.SesionCaducada -> "La sesión ha caducado. Vuelve a entrar."
     MotivoError.CredencialesNoValidas,
-    MotivoError.Desconocido -> "No se han podido cargar los registros."
+    MotivoError.Desconocido,
+    MotivoError.CredencialDesconocida,
+    MotivoError.NoAutorizado -> "No se han podido cargar los registros."
 }
 
 @Composable

@@ -51,6 +51,22 @@ interface ApiServicio {
 
     @GET("api/perfil")
     suspend fun perfil(@Header("Authorization") autorizacion: String): Perfil
+
+    /* Fichaje con QR (contrato común, docs/plan_fichaje_qr.md). */
+
+    /** 200 con el empleado, 404 si el código no existe, 401 sin sesión. */
+    @GET("api/empleados/{codigo}")
+    suspend fun empleado(
+        @Header("Authorization") autorizacion: String,
+        @Path("codigo") codigo: String
+    ): Empleado
+
+    /** 201 con el fichaje, 404 si no existe, 403 si no está autorizado, 401 sin sesión. */
+    @POST("api/fichajes")
+    suspend fun fichar(
+        @Header("Authorization") autorizacion: String,
+        @Body peticion: PeticionFichaje
+    ): Fichaje
 }
 
 object ClienteRed {
