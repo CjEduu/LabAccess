@@ -259,6 +259,14 @@ El backend se arranca en TLS desde su carpeta:
 PUERTO=8080 CERT=cert.pem CLAVE=clave.pem python3 servidor.py
 ```
 
+Los endpoints añadidos para el fichaje con QR pasan por el mismo cliente
+(`datos/ApiServicio.kt`, `ClienteRed`) y la misma política HTTPS anclada a
+`https://10.0.2.2:8080/`, sin modificar los pines ni `network_security_config.xml`:
+
+- **`GET /api/empleados/{codigo}`**: consulta los datos de la credencial (`nombre`, `departamento`, `autorizado`, `dentro`). Exige `Authorization: Bearer <token>`, valida en el servidor el formato `^E[0-9]{6}$` y devuelve errores genéricos (`404` tanto si el código no existe como si el formato no es válido).
+- **`POST /api/fichajes`**: registra la entrada o la salida (`{"codigo", "hora_local"}`). Exige `Authorization: Bearer <token>`, deriva el vigilante exclusivamente del token, comprueba `autorizado` (`403` si no procede), decide `ENTRADA` o `SALIDA` y asigna la hora del servidor; cuando llega `hora_local` desde la cola sin red, marca el fichaje como diferido y conserva `hora_recepcion`.
+- **Fallo de anclaje frente a falta de red:** en `datos/Repositorio.kt`, una `SSLException` (certificado no anclado o error TLS) no se encola nunca como fichaje pendiente, a diferencia de una caída de red (`IOException`).
+
 ### 3.3 Decisión sobre el anclaje en producción
 
 > Borrador de redacción, pendiente de la votación del grupo (P3.2 6.2).
@@ -298,13 +306,15 @@ con otra clave tampoco pasa.
 | Credenciales en tránsito | Visibles en el proxy, en claro por HTTP | Cifradas con TLS y ancladas | Visibles para quien modifique la aplicación o controle el terminal |
 | Token de sesión | Visible en cada petición | Cifrado en el canal | Igual que las credenciales |
 | Registros de acceso | Visibles en las respuestas | Cifrados en el canal | Igual que las credenciales |
+| Datos de empleado (`GET /api/empleados/{codigo}`) | No existían | Cifrados en el mismo canal HTTPS anclado con token `Bearer` | Quien modifique la aplicación o controle el terminal, o cualquier vigilante con token válido que conozca el código |
+| Fichajes (`POST /api/fichajes`) | No existían | Cifrados en el mismo canal HTTPS anclado; vigilante derivado del token y hora fijada en el servidor | Quien controle el terminal puede alterar `hora_local` en un fichaje diferido (el servidor registra `hora_recepcion` y lo marca como diferido) o reutilizar un QR copiado (apartado 5) |
 | Metadatos de la conexión | Visibles: ruta, tamaños y horarios | Se ocultan rutas y contenido | Dirección del servidor, tamaño y momento de cada petición |
-| Autorización del servidor | Sin comprobar la propiedad | Igual | El servidor sigue entregando registros ajenos a cualquier token válido: cifrar el canal no lo toca (apartado 5) |
+| Autorización del servidor | Sin comprobar la propiedad | Igual en los endpoints heredados; `POST /api/fichajes` sí exige `autorizado` y deriva el vigilante del token | El servidor sigue entregando registros ajenos en `GET /api/elementos/{id}` a cualquier token válido: cifrar el canal no lo toca (apartado 5) |
 
 ### 3.6 Lo que el canal no protege
 
 - **La autorización del servidor.** `GET /api/elementos/{id}` devuelve registros de otros vigilantes y `GET /api/admin/usuarios` no comprueba el rol. Quien tenga un token válido lo consigue por un canal perfectamente cifrado.
-- **El propio terminal.** El anclaje impide la intercepción con un proxy, pero no el análisis de quien controla el dispositivo: puede modificar la aplicación o leer su memoria.
+- **El propio terminal.** El anclaje impide la intercepción con un proxy, pero no el análisis de quien controla el dispositivo: puede modificar la aplicación, leer su memoria o declarar una `hora_local` manipulada en un fichaje diferido (por eso el servidor conserva su propia `hora_recepcion` y lo marca como diferido).
 - **El análisis de tráfico.** El tamaño y el momento de cada petición siguen siendo visibles.
 
 ### 3.7 Cómo entra el grupo auditor
