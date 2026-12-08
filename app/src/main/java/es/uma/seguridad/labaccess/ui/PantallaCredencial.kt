@@ -116,7 +116,8 @@ fun PantallaCredencial(
                     ZonaFichaje(
                         empleado = empleado,
                         estadoFichaje = estadoFichaje,
-                        onFichar = { onFichar(codigo) }
+                        onFichar = { onFichar(codigo) },
+                        onReintentar = { onConsultar(codigo) }
                     )
                     BotonEscanearOtra(onEscanearOtra)
                 }
@@ -175,7 +176,8 @@ private fun FichaEmpleado(empleado: Empleado, dentro: Boolean) {
 private fun ZonaFichaje(
     empleado: Empleado,
     estadoFichaje: EstadoUi<ResultadoFichaje>,
-    onFichar: () -> Unit
+    onFichar: () -> Unit,
+    onReintentar: () -> Unit
 ) {
     if (!empleado.autorizado) {
         // Se dice y no se ofrece el botón; el servidor lo rechazaría igual (403).
@@ -209,12 +211,15 @@ private fun ZonaFichaje(
 
         is EstadoUi.Error -> {
             BannerError(mensaje = mensajeDeErrorCredencial(estadoFichaje.motivo))
-            // Solo se puede reintentar lo que no ha llegado a registrarse.
+            // Tras un tiempo agotado o un error del servidor no se sabe si el
+            // fichaje llegó a registrarse. Reintentar no lo reenvía: vuelve a
+            // consultar al empleado, el botón dice lo que toca según el
+            // servidor (ENTRADA o SALIDA) y el vigilante confirma de nuevo.
             if (estadoFichaje.motivo == MotivoError.SinConexion ||
                 estadoFichaje.motivo == MotivoError.Desconocido
             ) {
                 OutlinedButton(
-                    onClick = onFichar,
+                    onClick = onReintentar,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {

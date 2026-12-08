@@ -138,9 +138,16 @@ fichero: la tabla hereda la protección y el ciclo de vida de la base.
   un error, nunca con «pendiente».
 - Cada consulta filtra por vigilante: los pendientes de uno no se envían nunca
   con el token de otro.
+- Solo se encola cuando la petición no ha podido salir (sin red). Un fallo de
+  TLS (certificado no anclado) no se encola nunca, y un tiempo de espera
+  agotado tampoco: la petición pudo llegar y registrarse, y reenviarla después
+  la contaría dos veces, porque el servidor alterna entrada y salida. En ese
+  caso la pantalla da un error y «Reintentar» vuelve a consultar al empleado
+  antes de ofrecer el botón, así que el vigilante ve si ya consta dentro.
 - Un fichaje sale de la cola cuando el servidor lo acepta (201) o lo rechaza
-  (400, 403 o 404). Con 401, error del servidor o sin red se queda. Un fallo de
-  TLS (certificado no anclado) no se encola nunca.
+  (400, 403 o 404). Con 401, error del servidor o sin red se queda. Si el
+  servidor lo acepta pero no se puede quitar de la cola, el envío se detiene
+  ahí y no sigue con los demás (riesgo 15).
 - La hora del terminal es solo un dato declarado. La que cuenta la pone el
   servidor al recibirlo (`hora_recepcion`), que guarda también la declarada y lo
   marca como diferido.
@@ -148,7 +155,8 @@ fichero: la tabla hereda la protección y el ciclo de vida de la base.
   la base nueva: `SesionLocal` los lee de la base anterior antes de borrarla
   (la contraseña de SQLCipher cambia en cada sesión), los guarda en memoria y la
   cola los escribe en la base nueva la primera vez que la usa ese vigilante. Si
-  entra otro, se borran con la base anterior.
+  esa escritura falla, vuelven a memoria y se intenta de nuevo en el siguiente
+  uso. Si entra otro, se borran con la base anterior.
 - **Al cerrar sesión** la aplicación avisa si hay pendientes. Si el vigilante sale
   igualmente, se borran con todo lo demás: no queda nada huérfano ni en claro
   esperando a una sesión que quizá no vuelva.
@@ -175,6 +183,9 @@ contraseña nueva.
 | Se cancela el diálogo al proteger la sesión | La sesión sigue solo en memoria y la interfaz no se muestra. Si muere el proceso no queda nada en disco |
 | El paquete cifrado se ha manipulado | GCM lo detecta: se descarta todo y se vuelve a pedir el acceso |
 | Fichaje sin red con la sesión bloqueada | No se encola: la cola falla y se muestra un error. Nada se guarda sin cifrar |
+| Se agota el tiempo de espera al fichar | No se encola, porque pudo registrarse. Se muestra un error y «Reintentar» vuelve a consultar al empleado: el botón dice ENTRADA o SALIDA según lo que tenga el servidor |
+| Falla la escritura de los pendientes traspasados tras un 401 | Vuelven a memoria y se escriben en el siguiente uso de la cola |
+| El servidor acepta un pendiente y no se puede quitar de la cola | El envío se detiene ahí. Se reenviaría en la siguiente sincronización (riesgo 15) |
 | Salir con fichajes pendientes | Aviso antes de salir. Si se confirma, se borran con la base |
 | 401 con pendientes y vuelve a entrar el mismo vigilante | Pasan a la base nueva y se envían en esa sesión |
 | 401 con pendientes y entra otro vigilante | Se borran con la base anterior. Nunca se envían con el token de otro |
@@ -281,7 +292,7 @@ Los endpoints añadidos para el fichaje con QR pasan por el mismo cliente
 
 - **`GET /api/empleados/{codigo}`**: consulta los datos de la credencial (`nombre`, `departamento`, `autorizado`, `dentro`). Exige `Authorization: Bearer <token>`, valida en el servidor el formato `^E[0-9]{6}$` y devuelve errores genéricos (`404` tanto si el código no existe como si el formato no es válido).
 - **`POST /api/fichajes`**: registra la entrada o la salida (`{"codigo", "hora_local"}`). Exige `Authorization: Bearer <token>`, deriva el vigilante exclusivamente del token, comprueba `autorizado` (`403` si no procede), decide `ENTRADA` o `SALIDA` y asigna la hora del servidor; cuando llega `hora_local` desde la cola sin red, marca el fichaje como diferido y conserva `hora_recepcion`.
-- **Fallo de anclaje frente a falta de red:** en `datos/Repositorio.kt`, una `SSLException` (certificado no anclado o error TLS) no se encola nunca como fichaje pendiente, a diferencia de una caída de red (`IOException`).
+- **Fallo de anclaje frente a falta de red:** en `datos/Repositorio.kt`, una `SSLException` (certificado no anclado o error TLS) no se encola nunca como fichaje pendiente, a diferencia de una caída de red (`IOException`). Un tiempo de espera agotado (`SocketTimeoutException`) tampoco se encola, porque el servidor pudo haberlo registrado (2.3).
 
 ### 3.3 Decisión sobre el anclaje en producción
 
@@ -412,7 +423,7 @@ el manifiesto.
 
 | Permiso | Origen | Justificación |
 |---|---|---|
-| `INTERNET` | Nuestro | Hablar con el backend (inicio de sesión y registros), siempre por HTTPS anclado |
+| `INTERNET` | Nuestro | Hablar con el backend (inicio de sesión, registros, datos de la credencial y fichajes), siempre por HTTPS anclado |
 | `CAMERA` | Nuestro | Leer el QR de la credencial del empleado en `ui/PantallaEscaner.kt` para registrar su entrada o su salida. Se pide solo al abrir el lector; si se deniega, el resto funciona y la pantalla lo explica. `uses-feature` con `required="false"`: se instala también en terminales sin cámara |
 | `USE_BIOMETRIC` | `androidx.biometric` | El diálogo biométrico que libera la clave del Keystore (apartado 2) |
 | `…DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | `androidx.core` | Permiso propio con `protectionLevel="signature"` que AndroidX usa para registrar receptores dinámicos no exportados. Solo lo tienen aplicaciones con nuestra firma |
@@ -446,7 +457,9 @@ ENTRADA» o «Registrar SALIDA». El fichaje solo se envía cuando el vigilante 
 confirma, después de comprobar que la persona que tiene delante es la de la
 pantalla. Si el servidor dice que no está autorizada, no se ofrece el botón.
 Tras registrar, el botón desaparece, de modo que un segundo toque no ficha dos
-veces. Sin red no se puede saber quién es: la pantalla lo dice y permite
+veces. Al escanear varias credenciales seguidas, «Volver» desde el lector lleva
+siempre a la lista, nunca a la credencial de un empleado anterior: esa pantalla
+volvería a consultarlo y ofrecería fichar a alguien que ya no está delante. Sin red no se puede saber quién es: la pantalla lo dice y permite
 guardar el fichaje en la cola cifrada para enviarlo después, y entonces es el
 servidor quien lo acepta o lo rechaza.
 
@@ -556,3 +569,4 @@ registra, no bloquea.**
 12. **Una credencial QR se puede fotografiar y reutilizar.** El QR es estático y solo lleva el código del empleado: quien lo copie puede presentarlo como si fuera suyo. Se acepta porque el fichaje no es automático: el vigilante ve en pantalla el nombre y el departamento que da el servidor, y tiene que confirmar con la persona delante. Además, el servidor comprueba que el empleado está autorizado y deja registrado qué vigilante hizo cada fichaje y cuándo. Lo que no cubre es un vigilante que confirme sin mirar; un QR con caducidad o firmado por el servidor lo evitaría, a costa de que la credencial deje de ser una tarjeta impresa.
 13. **Los fichajes sin red pueden perderse antes de enviarse.** Viven en la base cifrada de la sesión (2.3), así que se borran con ella: si el vigilante sale con pendientes (la aplicación avisa antes), si se invalida la clave, si tras un 401 entra otro vigilante, o si el proceso muere justo después de volver a entrar y antes de usar la cola. En esos casos el fichaje hay que repetirlo. Se acepta porque la alternativa es guardarlos fuera de la sesión, sin la huella o a nombre de nadie, y que el siguiente turno pueda leerlos o enviarlos con su token. Tras un 401, si vuelve a entrar el mismo vigilante, no se pierden: pasan a su base nueva (2.3 y 2.5). Durante ese traspaso están en memoria, como el resto de secretos de la sesión (riesgo 2).
 14. **La hora de un fichaje sin red la declara el terminal.** Quien controle el terminal puede cambiar su reloj. Por eso el servidor guarda su propia hora de recepción, que es la que cuenta, junto a la declarada, y marca el fichaje como diferido: la diferencia entre las dos queda a la vista de quien revise los registros.
+15. **Un fichaje pendiente se puede enviar dos veces en un caso concreto.** Si el servidor acepta un pendiente (201) y justo después la base se cierra (salida, 401 o clave invalidada) antes de quitarlo de la cola, se queda en ella y la siguiente sincronización del mismo vigilante lo reenvía. Como el servidor decide entrada o salida según si el empleado está dentro, el segundo envío invierte el estado. La aplicación lo acota: deja de enviar en cuanto no puede quitar uno (2.3). Cerrarlo del todo exige que el servidor reconozca un fichaje repetido, por ejemplo con un identificador único por fichaje, y el servidor no lo hace. Se acepta porque la ventana es de milisegundos y los dos fichajes quedan registrados, con su vigilante y marcados como diferidos, así que la inversión se ve al revisarlos.
