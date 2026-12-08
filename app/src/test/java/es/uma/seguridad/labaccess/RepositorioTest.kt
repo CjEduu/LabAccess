@@ -11,6 +11,7 @@ import org.junit.Test
 import retrofit2.HttpException
 import retrofit2.Response
 import java.io.IOException
+import java.net.SocketTimeoutException
 import javax.net.ssl.SSLPeerUnverifiedException
 
 /**
@@ -51,7 +52,8 @@ class RepositorioTest {
     }
 
     private class ColaFalsa(
-        private val fallarAlEncolar: Boolean = false
+        private val fallarAlEncolar: Boolean = false,
+        private val fallarAlQuitar: Boolean = false
     ) : ColaFichajes {
         data class Entrada(val id: Long, val vigilante: String, val codigo: String, val horaLocal: String)
 
@@ -68,6 +70,7 @@ class RepositorioTest {
                 .map { FichajePendiente(it.id, it.codigo, it.horaLocal) }
 
         override suspend fun quitar(id: Long) {
+            if (fallarAlQuitar) throw IllegalStateException("Base cerrada")
             entradas.removeAll { it.id == id }
         }
 
@@ -451,6 +454,20 @@ class RepositorioTest {
     }
 
     @Test
+    fun fichar_tiempoAgotado_noEncolaPorqueLaPeticionPudoLlegar() = runBlocking {
+        val sesion = SesionFalsa(token = "tok", usuario = "ana")
+        val cola = ColaFalsa()
+        val repo = Repositorio(
+            ApiFalsa(onFichar = { _, _ -> throw SocketTimeoutException("timeout") }),
+            sesion,
+            cola
+        ) { null }
+
+        assertEquals(EstadoUi.Error(MotivoError.SinConexion), repo.fichar("E000101"))
+        assertEquals(0, cola.cuantos("ana"))
+    }
+
+    @Test
     fun fichar_sinRedPeroColaNoDisponible_devuelveErrorYNoPendienteEnFalso() = runBlocking {
         val sesion = SesionFalsa(token = "tok", usuario = "ana")
         val colaBloqueada = ColaFalsa(fallarAlEncolar = true)
@@ -547,6 +564,22 @@ class RepositorioTest {
         comprobarParada(errorHttp(500))
         comprobarParada(IOException("sin red"))
         comprobarParada(SSLPeerUnverifiedException("pin mismatch"))
+    }
+
+    @Test
+    fun sincronizarPendientes_siNoSePuedeQuitar_paraTrasElPrimero() = runBlocking {
+        val sesion = SesionFalsa(token = "tok", usuario = "ana")
+        val cola = ColaFalsa(fallarAlQuitar = true).apply {
+            encolar("ana", "E000101", "2026-12-07 10:00")
+            encolar("ana", "E000102", "2026-12-07 10:05")
+        }
+        val api = ApiFalsa(onFichar = { _, peticion ->
+            Fichaje(1, peticion.codigo, "Persona", "ENTRADA", "2026-12-07 10:15", diferido = true)
+        })
+        val repo = Repositorio(api, sesion, cola) { null }
+
+        assertEquals(1, repo.sincronizarPendientes())
+        assertEquals(1, api.llamadas)
     }
 
     @Test

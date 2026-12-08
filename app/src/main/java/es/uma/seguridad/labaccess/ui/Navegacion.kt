@@ -88,8 +88,13 @@ fun Navegacion(
                 onCodigoValido = { codigo ->
                     // Navegación INTERNA: el QR no lanza ningún Intent. El
                     // escáner sale de la pila para no volver a leer el mismo código.
-                    navController.navigate("credencial/$codigo") {
-                        popUpTo("escaner") { inclusive = true }
+                    // Solo la primera lectura navega: mientras se cambia de
+                    // pantalla la cámara puede entregar otra, y apilaría una
+                    // segunda credencial. La pila queda siempre lista → credencial.
+                    if (navController.currentDestination?.route == "escaner") {
+                        navController.navigate("credencial/$codigo") {
+                            popUpTo("lista")
+                        }
                     }
                 },
                 onVolver = { navController.popBackStack() }
@@ -136,8 +141,10 @@ fun Navegacion(
                 onFichar = { vistaModelo.fichar(it) },
                 onEscanearOtra = {
                     vistaModelo.limpiarFichaje()
+                    // El lector queda siempre encima de la lista: al volver no
+                    // reaparece la credencial de otra persona con su botón de fichar.
                     navController.navigate("escaner") {
-                        popUpTo("credencial/{codigo}") { inclusive = true }
+                        popUpTo("lista")
                     }
                 },
                 onVolver = {

@@ -107,7 +107,12 @@ fun PantallaCredencial(
 
                 is EstadoUi.Exito -> {
                     val empleado = estadoEmpleado.datos
-                    FichaEmpleado(empleado)
+                    // Tras registrar, el estado lo da la respuesta del servidor,
+                    // no la consulta de antes de fichar.
+                    val registrado = ((estadoFichaje as? EstadoUi.Exito)?.datos
+                        as? ResultadoFichaje.Registrado)?.fichaje
+                    val dentro = registrado?.let { it.tipo == "ENTRADA" } ?: empleado.dentro
+                    FichaEmpleado(empleado, dentro)
                     ZonaFichaje(
                         empleado = empleado,
                         estadoFichaje = estadoFichaje,
@@ -121,7 +126,7 @@ fun PantallaCredencial(
 }
 
 @Composable
-private fun FichaEmpleado(empleado: Empleado) {
+private fun FichaEmpleado(empleado: Empleado, dentro: Boolean) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -158,8 +163,8 @@ private fun FichaEmpleado(empleado: Empleado) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Etiqueta(
-                    texto = if (empleado.dentro) "Dentro de la sala" else "Fuera de la sala",
-                    destacada = empleado.dentro
+                    texto = if (dentro) "Dentro de la sala" else "Fuera de la sala",
+                    destacada = dentro
                 )
             }
         }

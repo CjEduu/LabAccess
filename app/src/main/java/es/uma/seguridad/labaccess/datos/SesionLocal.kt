@@ -279,6 +279,15 @@ class SesionLocal private constructor(contexto: Context) : AlmacenSesion {
             entregados
         }
 
+    /** Devuelve a memoria un traspaso que no se ha podido escribir en la base nueva. */
+    fun devolverTraspaso(vigilante: String, pendientes: List<FichajePendiente>) {
+        synchronized(cerrojoTraspaso) {
+            val previos = if (traspasoVigilante == vigilante) traspasoPendientes else emptyList()
+            traspasoPendientes = pendientes + previos
+            traspasoVigilante = vigilante
+        }
+    }
+
     private fun descartarTraspaso() {
         synchronized(cerrojoTraspaso) {
             traspasoPendientes = emptyList()

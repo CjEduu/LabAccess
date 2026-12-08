@@ -15,7 +15,7 @@ import org.junit.Test
  */
 class ColaFichajesTest {
 
-    private class DaoFalso : FichajePendienteDao {
+    private class DaoFalso(var fallosAlInsertarTodos: Int = 0) : FichajePendienteDao {
         val filas = mutableListOf<FichajePendienteEntidad>()
         private var siguienteId = 1L
 
@@ -23,6 +23,10 @@ class ColaFichajesTest {
             filas += fichaje.copy(id = siguienteId++)
         }
         override suspend fun insertarTodos(fichajes: List<FichajePendienteEntidad>) {
+            if (fallosAlInsertarTodos > 0) {
+                fallosAlInsertarTodos--
+                throw IllegalStateException("Fallo de escritura")
+            }
             fichajes.forEach { insertar(it) }
         }
         override suspend fun pendientesDe(vigilante: String) = pendientesDeAhora(vigilante)
@@ -39,6 +43,10 @@ class ColaFichajesTest {
         fun tomar(quien: String): List<FichajePendiente> {
             if (quien != vigilante) return emptyList()
             return pendientes.also { vigilante = null; pendientes = emptyList() }
+        }
+        fun devolver(quien: String, lista: List<FichajePendiente>) {
+            vigilante = quien
+            pendientes = lista + pendientes
         }
     }
 
@@ -143,6 +151,17 @@ class ColaFichajesTest {
         // Usos posteriores no los duplican.
         assertEquals(3, cola.cuantos("vigilante1"))
         assertEquals(3, cola.pendientes("vigilante1").size)
+    }
+
+    @Test
+    fun si_falla_la_escritura_el_traspaso_no_se_pierde() = runBlocking {
+        val dao = DaoFalso(fallosAlInsertarTodos = 1)
+        val traspaso = TraspasoFalso("vigilante1", listOf(FichajePendiente(1, "E000101", "2026-12-07 07:50")))
+        val cola = ColaFichajesRoom({ dao }, traspaso::tomar, traspaso::devolver)
+
+        assertThrows(IllegalStateException::class.java) { runBlocking { cola.cuantos("vigilante1") } }
+        assertEquals(1, cola.cuantos("vigilante1"))  // en el siguiente uso llegan
+        assertEquals("E000101", cola.pendientes("vigilante1").single().codigo)
     }
 
     @Test

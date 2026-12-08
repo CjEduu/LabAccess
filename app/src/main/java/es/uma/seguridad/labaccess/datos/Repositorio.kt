@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import retrofit2.HttpException
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -266,6 +267,9 @@ class Repositorio(
      * 201 → Registrado, 403 → NoAutorizado, 404 → CredencialDesconocida,
      * 401 → SesionCaducada. Un fallo de TLS (SSLException) no se encola nunca.
      * Sin red (IOException) → cola.encolar(...) y Pendiente. Un 5xx no se encola.
+     * Un tiempo de espera agotado tampoco: la petición pudo llegar y registrarse,
+     * y reenviarla desde la cola contaría el fichaje dos veces (el servidor
+     * alterna entrada y salida). Se devuelve SinConexion y decide el vigilante.
      */
     suspend fun fichar(codigo: String): EstadoUi<ResultadoFichaje> =
         withContext(Dispatchers.IO) {
@@ -293,6 +297,9 @@ class Repositorio(
             } catch (e: SSLException) {
                 // Un fallo TLS / anclaje no es falta de red: nunca se encola.
                 Registro.w("Repositorio", "Fallo TLS al fichar: ${e.javaClass.simpleName}")
+                EstadoUi.Error(MotivoError.SinConexion)
+            } catch (e: SocketTimeoutException) {
+                Registro.w("Repositorio", "Tiempo agotado al fichar: no se encola")
                 EstadoUi.Error(MotivoError.SinConexion)
             } catch (e: IOException) {
                 try {
@@ -335,8 +342,10 @@ class Repositorio(
                             "Bearer $token",
                             PeticionFichaje(codigo = item.codigo, horaLocal = item.horaLocal)
                         )
-                        quitarDeCola(item.id)
                         enviados++
+                        // Si no se puede quitar, se para: seguir enviando con la
+                        // cola en un estado que no corresponde no tiene sentido.
+                        if (!quitarDeCola(item.id)) break
                     } catch (e: HttpException) {
                         when (e.code()) {
                             400, 403, 404 -> quitarDeCola(item.id)
@@ -360,13 +369,15 @@ class Repositorio(
             }
         }
 
-    private suspend fun quitarDeCola(id: Long) {
+    /** Quita un fichaje de la cola. Devuelve false si no se ha podido. */
+    private suspend fun quitarDeCola(id: Long): Boolean =
         try {
             cola.quitar(id)
+            true
         } catch (e: Exception) {
             Registro.w("Repositorio", "No se pudo quitar de la cola: ${e.javaClass.simpleName}")
+            false
         }
-    }
 
     private fun horaLocalActual(): String =
         LocalDateTime.now().format(FORMATO_HORA_LOCAL)

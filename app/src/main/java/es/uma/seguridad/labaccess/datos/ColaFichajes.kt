@@ -63,7 +63,8 @@ interface ColaFichajes {
    ========================================================================== */
 class ColaFichajesRoom(
     private val proveedorDao: () -> FichajePendienteDao?,
-    private val tomarTraspaso: (vigilante: String) -> List<FichajePendiente> = { emptyList() }
+    private val tomarTraspaso: (vigilante: String) -> List<FichajePendiente> = { emptyList() },
+    private val devolverTraspaso: (vigilante: String, pendientes: List<FichajePendiente>) -> Unit = { _, _ -> }
 ) : ColaFichajes {
 
     override suspend fun encolar(vigilante: String, codigo: String, horaLocal: String) {
@@ -91,9 +92,16 @@ class ColaFichajesRoom(
         val dao = proveedorDao() ?: return null
         val traspaso = tomarTraspaso(vigilante)
         if (traspaso.isNotEmpty()) {
-            dao.insertarTodos(traspaso.map {
-                FichajePendienteEntidad(vigilante = vigilante, codigo = it.codigo, horaLocal = it.horaLocal)
-            })
+            try {
+                dao.insertarTodos(traspaso.map {
+                    FichajePendienteEntidad(vigilante = vigilante, codigo = it.codigo, horaLocal = it.horaLocal)
+                })
+            } catch (e: Exception) {
+                // Si no se han podido escribir, vuelven a memoria para el
+                // siguiente uso de la cola en vez de perderse.
+                devolverTraspaso(vigilante, traspaso)
+                throw e
+            }
         }
         return dao
     }

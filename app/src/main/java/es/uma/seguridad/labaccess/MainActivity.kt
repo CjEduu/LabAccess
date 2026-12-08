@@ -63,7 +63,8 @@ class MainActivity : FragmentActivity() {
                         BaseDatos.abrir(contextoApp, contrasena).fichajePendienteDao()
                     }
                 },
-                tomarTraspaso = sesion::tomarTraspaso
+                tomarTraspaso = sesion::tomarTraspaso,
+                devolverTraspaso = sesion::devolverTraspaso
             ),
             proveedorDao = {
                 sesion.obtenerClaveBaseDatos()?.let { contrasena ->
