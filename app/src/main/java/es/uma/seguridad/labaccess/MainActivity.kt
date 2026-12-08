@@ -53,6 +53,19 @@ class MainActivity : FragmentActivity() {
         val repositorio = Repositorio(
             api = ClienteRed.crear(),
             sesion = sesion,
+            // [Nacho] Fichajes sin red: tabla fichajes_pendientes de la misma
+            // base cifrada. Sin sesión desbloqueada no hay DAO y la cola falla
+            // al encolar. tomarTraspaso devuelve los pendientes que el mismo
+            // vigilante dejó en la base anterior al volver a entrar tras un 401.
+            cola = ColaFichajesRoom(
+                proveedorDao = {
+                    sesion.obtenerClaveBaseDatos()?.let { contrasena ->
+                        BaseDatos.abrir(contextoApp, contrasena).fichajePendienteDao()
+                    }
+                },
+                tomarTraspaso = sesion::tomarTraspaso,
+                devolverTraspaso = sesion::devolverTraspaso
+            ),
             proveedorDao = {
                 sesion.obtenerClaveBaseDatos()?.let { contrasena ->
                     BaseDatos.abrir(contextoApp, contrasena).registroAccesoDao()

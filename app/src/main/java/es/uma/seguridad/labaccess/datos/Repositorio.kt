@@ -2,9 +2,16 @@ package es.uma.seguridad.labaccess.datos
 
 import es.uma.seguridad.labaccess.modelo.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import retrofit2.HttpException
 import java.io.IOException
+import java.net.SocketTimeoutException
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import javax.net.ssl.SSLException
 
 /* ==========================================================================
    EL REPOSITORIO
@@ -23,6 +30,12 @@ class Repositorio(
     private val api: ApiServicio,
     private val sesion: AlmacenSesion,
     /*
+     * Fichaje con QR: cola cifrada para los fichajes hechos sin red. Lleva
+     * valor por defecto para que las pruebas que no la usan no cambien, y va
+     * antes de proveedorDao para no romper la lambda final de las llamadas.
+     */
+    private val cola: ColaFichajes = ColaFichajes.Vacia,
+    /*
      * [P3.1] Antes se recibía el DAO ya construido. Ahora la base de datos
      * está cifrada con una contraseña que sólo existe tras desbloquear la
      * sesión con la huella, así que se pide cuando hace falta. Devuelve null
@@ -30,6 +43,9 @@ class Repositorio(
      */
     private val proveedorDao: () -> RegistroAccesoDao?
 ) {
+
+    /** Serializa el vaciado de la cola si sincronizar() y obtenerRegistros() coinciden. */
+    private val mutexSincronizacion = Mutex()
 
     /**
      * Inicia sesión contra el backend y guarda el token si todo va bien.
@@ -119,6 +135,10 @@ class Repositorio(
 
             // [P3.1] La base de datos cifrada sólo existe con la sesión abierta
             val dao = proveedorDao()
+
+            // Envía primero los fichajes encolados sin red de este vigilante para
+            // que la lista que devuelve el servidor ya los incluya.
+            sincronizarPendientes()
 
             try {
                 val respuesta = api.registros("Bearer $token")
@@ -211,6 +231,169 @@ class Repositorio(
             }
         }
 
+    /* ----------------------------------------------------------------------
+       FICHAJE CON QR (contrato común, docs/plan_fichaje_qr.md)
+       ---------------------------------------------------------------------- */
+
+    /**
+     * Consulta quién es el dueño de una credencial (GET /api/empleados/{codigo}).
+     * 404 → CredencialDesconocida, 401 → SesionCaducada, sin red → SinConexion.
+     */
+    suspend fun consultarEmpleado(codigo: String): EstadoUi<Empleado> =
+        withContext(Dispatchers.IO) {
+            val token = sesion.obtenerToken()
+                ?: return@withContext EstadoUi.Error(MotivoError.SesionCaducada)
+            try {
+                EstadoUi.Exito(api.empleado("Bearer $token", codigo))
+            } catch (e: HttpException) {
+                when (e.code()) {
+                    404 -> EstadoUi.Error(MotivoError.CredencialDesconocida)
+                    401 -> EstadoUi.Error(MotivoError.SesionCaducada)
+                    else -> {
+                        Registro.w("Repositorio", "Error HTTP al consultar empleado: ${e.code()}")
+                        EstadoUi.Error(MotivoError.Desconocido)
+                    }
+                }
+            } catch (e: IOException) {
+                EstadoUi.Error(MotivoError.SinConexion)
+            } catch (e: Exception) {
+                Registro.w("Repositorio", "Fallo al consultar empleado: ${e.javaClass.simpleName}")
+                EstadoUi.Error(MotivoError.Desconocido)
+            }
+        }
+
+    /**
+     * Registra la entrada o la salida de un empleado (POST /api/fichajes).
+     * 201 → Registrado, 403 → NoAutorizado, 404 → CredencialDesconocida,
+     * 401 → SesionCaducada. Un fallo de TLS (SSLException) no se encola nunca.
+     * Sin red (IOException) → cola.encolar(...) y Pendiente. Un 5xx no se encola.
+     * Un tiempo de espera agotado tampoco: la petición pudo llegar y registrarse,
+     * y reenviarla desde la cola contaría el fichaje dos veces (el servidor
+     * alterna entrada y salida). Se devuelve SinConexion y decide el vigilante.
+     */
+    suspend fun fichar(codigo: String): EstadoUi<ResultadoFichaje> =
+        withContext(Dispatchers.IO) {
+            val token = sesion.obtenerToken()
+                ?: return@withContext EstadoUi.Error(MotivoError.SesionCaducada)
+            val vigilante = sesion.obtenerUsuario()
+                ?: return@withContext EstadoUi.Error(MotivoError.SesionCaducada)
+
+            try {
+                val fichaje = api.fichar(
+                    "Bearer $token",
+                    PeticionFichaje(codigo = codigo, horaLocal = null)
+                )
+                EstadoUi.Exito(ResultadoFichaje.Registrado(fichaje))
+            } catch (e: HttpException) {
+                when (e.code()) {
+                    403 -> EstadoUi.Error(MotivoError.NoAutorizado)
+                    404 -> EstadoUi.Error(MotivoError.CredencialDesconocida)
+                    401 -> EstadoUi.Error(MotivoError.SesionCaducada)
+                    else -> {
+                        Registro.w("Repositorio", "Error HTTP al fichar: ${e.code()}")
+                        EstadoUi.Error(MotivoError.Desconocido)
+                    }
+                }
+            } catch (e: SSLException) {
+                // Un fallo TLS / anclaje no es falta de red: nunca se encola.
+                Registro.w("Repositorio", "Fallo TLS al fichar: ${e.javaClass.simpleName}")
+                EstadoUi.Error(MotivoError.SinConexion)
+            } catch (e: SocketTimeoutException) {
+                Registro.w("Repositorio", "Tiempo agotado al fichar: no se encola")
+                EstadoUi.Error(MotivoError.SinConexion)
+            } catch (e: IOException) {
+                try {
+                    cola.encolar(vigilante, codigo, horaLocalActual())
+                    EstadoUi.Exito(ResultadoFichaje.Pendiente(codigo))
+                } catch (errorCola: Exception) {
+                    Registro.w("Repositorio", "No se pudo encolar fichaje: ${errorCola.javaClass.simpleName}")
+                    EstadoUi.Error(MotivoError.Desconocido)
+                }
+            } catch (e: Exception) {
+                Registro.w("Repositorio", "Fallo al fichar: ${e.javaClass.simpleName}")
+                EstadoUi.Error(MotivoError.Desconocido)
+            }
+        }
+
+    /**
+     * Envía los fichajes de la cola de ESTE vigilante con su hora_local y quita
+     * los que el servidor acepta (201) o rechaza definitivamente (400, 403, 404).
+     * Con 401, 5xx o fallo de red/TLS se detiene y conserva el resto.
+     * Devuelve cuántos fichajes ha aceptado el servidor. Se llama al cargar la lista.
+     */
+    suspend fun sincronizarPendientes(): Int =
+        withContext(Dispatchers.IO) {
+            mutexSincronizacion.withLock {
+                val token = sesion.obtenerToken() ?: return@withLock 0
+                val vigilante = sesion.obtenerUsuario() ?: return@withLock 0
+
+                val pendientes = try {
+                    cola.pendientes(vigilante)
+                } catch (e: Exception) {
+                    Registro.w("Repositorio", "Cola no disponible al sincronizar: ${e.javaClass.simpleName}")
+                    return@withLock 0
+                }
+                if (pendientes.isEmpty()) return@withLock 0
+
+                var enviados = 0
+                for (item in pendientes) {
+                    try {
+                        api.fichar(
+                            "Bearer $token",
+                            PeticionFichaje(codigo = item.codigo, horaLocal = item.horaLocal)
+                        )
+                        enviados++
+                        // Si no se puede quitar, se para: seguir enviando con la
+                        // cola en un estado que no corresponde no tiene sentido.
+                        if (!quitarDeCola(item.id)) break
+                    } catch (e: HttpException) {
+                        when (e.code()) {
+                            400, 403, 404 -> quitarDeCola(item.id)
+                            401 -> break
+                            else -> {
+                                Registro.w("Repositorio", "Error HTTP al sincronizar: ${e.code()}")
+                                break
+                            }
+                        }
+                    } catch (e: SSLException) {
+                        Registro.w("Repositorio", "Fallo TLS al sincronizar: ${e.javaClass.simpleName}")
+                        break
+                    } catch (e: IOException) {
+                        break
+                    } catch (e: Exception) {
+                        Registro.w("Repositorio", "Fallo al sincronizar: ${e.javaClass.simpleName}")
+                        break
+                    }
+                }
+                enviados
+            }
+        }
+
+    /** Quita un fichaje de la cola. Devuelve false si no se ha podido. */
+    private suspend fun quitarDeCola(id: Long): Boolean =
+        try {
+            cola.quitar(id)
+            true
+        } catch (e: Exception) {
+            Registro.w("Repositorio", "No se pudo quitar de la cola: ${e.javaClass.simpleName}")
+            false
+        }
+
+    private fun horaLocalActual(): String =
+        LocalDateTime.now().format(FORMATO_HORA_LOCAL)
+
+    /** Cuántos fichajes de este vigilante esperan en la cola. */
+    suspend fun contarPendientes(): Int =
+        withContext(Dispatchers.IO) {
+            val vigilante = sesion.obtenerUsuario() ?: return@withContext 0
+            try {
+                cola.cuantos(vigilante)
+            } catch (e: Exception) {
+                Registro.w("Repositorio", "Cola no disponible: ${e.javaClass.simpleName}")
+                0
+            }
+        }
+
     /**
      * Cierra la sesión.
      *
@@ -224,5 +407,10 @@ class Repositorio(
         withContext(Dispatchers.IO) {
             sesion.cerrarSesion()
         }
+    }
+
+    private companion object {
+        val FORMATO_HORA_LOCAL: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.US)
     }
 }

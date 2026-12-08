@@ -17,21 +17,26 @@ referencia de los datos y se mantiene al día con este documento.
 
 ## 1. La aplicación y su modelo de amenazas
 
-> Revisado al cerrar P3.3.
+> Revisado al añadir el fichaje con QR, después de P3.3.
 
 ### 1.1 Qué hace hoy la aplicación
 
 El personal de seguridad de un laboratorio la usa en los terminales de los
 puntos de paso. El vigilante inicia sesión con su usuario y contraseña, consulta
 el listado de registros de acceso a la sala (quién entró, con qué detalle y a qué
-hora) y abre el detalle de cada uno.
+hora) y abre el detalle de cada uno. Desde el fichaje con QR, además **registra
+las entradas y salidas**: escanea la credencial del empleado, la aplicación le
+enseña quién es y, cuando el vigilante lo confirma, el servidor anota la entrada
+o la salida.
 
 Lo que **existe** hoy, para no confundir al lector con lo previsto:
 
-- La identidad la valida el backend común de la asignatura. No hay integración con un directorio corporativo.
-- Los registros se leen del servidor y se guardan en una copia local cifrada que vive lo mismo que la sesión. **No hay cola de fichajes sin conexión**: sin red, la aplicación no registra nada.
-- La aplicación lee con la cámara el QR de la credencial (`appsegura://detalle/{id}`) y abre ese registro. Desde P3.3.
-- No hay claves de apertura ni comunicación con cerraduras.
+- La identidad la valida el backend del grupo, derivado del común de la asignatura. No hay integración con un directorio corporativo.
+- Los registros se leen del servidor y se guardan en una copia local cifrada que vive lo mismo que la sesión.
+- La credencial del empleado es un QR con su código y nada más (`appsegura://credencial/E` y seis cifras). La aplicación lo valida, pide al servidor el nombre, el departamento y si está autorizado, y no ficha nada sin la confirmación del vigilante (4.4). El QR ya no abre el detalle; el enlace profundo `appsegura://detalle/{id}` sigue como estaba.
+- **El servidor decide** si el fichaje es una entrada o una salida y pone la hora. El vigilante que ficha sale del token, nunca de lo que envía la aplicación.
+- **Hay cola de fichajes sin conexión.** Sin red no se puede consultar quién es el dueño de la credencial; si el vigilante conoce a la persona, puede guardar el fichaje igualmente. Se guarda cifrado en la misma base de la sesión, separado por vigilante, y se envía al volver a la lista con la hora del terminal; el servidor lo marca como diferido. La cola vive lo mismo que la sesión: al cerrarla se borra, y la aplicación avisa antes si quedan fichajes sin enviar. Tras un 401 la aplicación vuelve al login sin cerrar la sesión local, y si entra el mismo vigilante sus pendientes pasan a la sesión nueva (2.3 y 2.5).
+- No hay claves de apertura ni comunicación con cerraduras: fichar no abre ninguna puerta.
 
 ### 1.2 Activos
 
@@ -40,6 +45,9 @@ Lo que **existe** hoy, para no confundir al lector con lo previsto:
 | Token de sesión del vigilante | Quien lo tenga actúa como ese vigilante ante el servidor hasta que caduque |
 | Contraseña del vigilante | Da sesiones nuevas, y es probable que se reutilice en otros sistemas |
 | Registros de acceso | Dicen quién entra en una sala crítica y a qué hora: sirven para ocultar una entrada o planear una |
+| Fichajes, enviados y pendientes | Son la prueba de quién estaba dentro y desde cuándo. Uno falso o borrado da una coartada o esconde una presencia |
+| Datos de empleado (código, nombre, departamento, autorización, si está dentro) | Dicen quién puede entrar y quién está dentro ahora mismo |
+| Credencial QR del empleado | Quien la presenta ficha como ese empleado: el QR no lleva nada que lo ate a la persona |
 | Identidad, nombre y rol del vigilante | Permiten saber quién está de guardia y suplantarlo |
 | Metadatos de uso | Revelan horarios y turnos |
 
@@ -50,6 +58,8 @@ Lo que **existe** hoy, para no confundir al lector con lo previsto:
 3. **Un proceso con privilegios totales** (root) en el terminal.
 4. **Alguien conectado a la red del laboratorio**, que escucha o se interpone en el tráfico.
 5. **Un vigilante legítimo que quiere ver lo que no le corresponde**, con su propio token y la API del servidor.
+6. **Quien se presenta con la credencial de otro.** Basta una foto o una fotocopia del QR: el código no es secreto y se puede reutilizar. Busca entrar como un empleado autorizado o dejar constancia de que otro estaba dentro.
+7. **Quien quiere fichajes falsos o con la hora cambiada.** Un vigilante o quien tenga el terminal puede cortar la red, cambiar la hora del terminal y fichar: el fichaje se queda en la cola con esa hora y se envía después. También puede llamar a `POST /api/fichajes` con su token y una `hora_local` inventada, sin pasar por la aplicación.
 
 ### 1.4 Adversarios descartados
 
@@ -63,6 +73,15 @@ El adversario con root (1.3, número 3) sigue considerado, pero el endurecimient
 no lo frena: la medida de resiliencia solo registra (4.7) y quien controla el
 terminal puede leer la memoria del proceso (riesgo 2). Lo que se le exige es la
 huella para abrir la clave del Keystore.
+
+Contra los dos adversarios nuevos (6 y 7), la aplicación no puede comprobar que
+la persona es la de la credencial ni que la hora del terminal es la buena. Lo que
+se hace es que el vigilante confirme con la persona delante y vea su nombre y su
+departamento (sin red no los ve y responde él de conocer a la persona), que el
+servidor compruebe la autorización y ponga la hora de los
+fichajes en línea, que los enviados desde la cola lleguen marcados como diferidos
+y que cada fichaje quede a nombre del vigilante del token. Lo que queda abierto se
+declara en el apartado 5.
 
 ---
 
@@ -80,7 +99,9 @@ código con `[LabAccess]` o `[P3.1]`.
 | Token de sesión y usuario | Campo `datos` de `shared_prefs/sesion.xml` | AES-256-GCM, en un único paquete `nonce:cifrado` |
 | Contraseña de la base de datos | Dentro del mismo paquete | 32 bytes de `SecureRandom`, nunca en claro en disco |
 | Registros de acceso | `databases/labaccess.db` (y `-wal`, `-shm`) | SQLCipher 4.6.1 con esa contraseña, página a página |
+| Fichajes hechos sin red (código de credencial y hora del terminal) | La misma base, tabla `fichajes_pendientes` | Igual que los registros: misma base, misma contraseña |
 | Contraseña del vigilante | No se guarda | — |
+| Nombre, departamento y autorización del empleado | No se guardan: solo se muestran tras consultarlos al servidor | — |
 | Correo y DNI | No llegan al terminal | — |
 
 ### 2.2 La clave y sus condiciones de uso
@@ -106,6 +127,36 @@ Al cerrar sesión, además, la contraseña de la base de datos se sobrescribe co
 ceros en memoria. Al arrancar, la aplicación borra los campos en claro y la base
 de datos sin cifrar que dejaba la versión del Bloque II.
 
+**Fichajes pendientes.** Si al fichar no hay red, el fichaje se guarda en
+`fichajes_pendientes` (`datos/ColaFichajes.kt`, `ColaFichajesRoom`) con lo mínimo
+para reenviarlo: vigilante, código de credencial (`E` y seis cifras) y hora del
+terminal. Ni el nombre del empleado ni el token. No se añade ninguna clave ni
+fichero: la tabla hereda la protección y el ciclo de vida de la base.
+
+- Solo se puede encolar con la sesión desbloqueada. Si la base no está abierta,
+  `encolar` falla en lugar de fingir que guarda, y el repositorio responde con
+  un error, nunca con «pendiente».
+- Cada consulta filtra por vigilante: los pendientes de uno no se envían nunca
+  con el token de otro.
+- Un fichaje sale de la cola cuando el servidor lo acepta (201) o lo rechaza
+  (400, 403 o 404). Con 401, error del servidor o sin red se queda. Un fallo de
+  TLS (certificado no anclado) no se encola nunca.
+- La hora del terminal es solo un dato declarado. La que cuenta la pone el
+  servidor al recibirlo (`hora_recepcion`), que guarda también la declarada y lo
+  marca como diferido.
+- **Tras un 401**, si vuelve a entrar el mismo vigilante, sus pendientes pasan a
+  la base nueva: `SesionLocal` los lee de la base anterior antes de borrarla
+  (la contraseña de SQLCipher cambia en cada sesión), los guarda en memoria y la
+  cola los escribe en la base nueva la primera vez que la usa ese vigilante. Si
+  entra otro, se borran con la base anterior.
+- **Al cerrar sesión** la aplicación avisa si hay pendientes. Si el vigilante sale
+  igualmente, se borran con todo lo demás: no queda nada huérfano ni en claro
+  esperando a una sesión que quizá no vuelva.
+
+La base pasa a la versión 2 de Room con migración destructiva: es una caché que
+ya se borra en cada sesión y una base de la versión 1 no se podría abrir con la
+contraseña nueva.
+
 ### 2.4 Registros del sistema y copias de seguridad
 
 - El interceptor de OkHttp registra solo método, ruta, código y tamaño en depuración (`BASIC`) y nada en publicación (`NONE`).
@@ -123,9 +174,17 @@ de datos sin cifrar que dejaba la versión del Bloque II.
 | Se cancela el diálogo al desbloquear | Se queda en la puerta con un aviso, sin mostrar datos |
 | Se cancela el diálogo al proteger la sesión | La sesión sigue solo en memoria y la interfaz no se muestra. Si muere el proceso no queda nada en disco |
 | El paquete cifrado se ha manipulado | GCM lo detecta: se descarta todo y se vuelve a pedir el acceso |
+| Fichaje sin red con la sesión bloqueada | No se encola: la cola falla y se muestra un error. Nada se guarda sin cifrar |
+| Salir con fichajes pendientes | Aviso antes de salir. Si se confirma, se borran con la base |
+| 401 con pendientes y vuelve a entrar el mismo vigilante | Pasan a la base nueva y se envían en esa sesión |
+| 401 con pendientes y entra otro vigilante | Se borran con la base anterior. Nunca se envían con el token de otro |
+| El proceso muere tras el 401, antes de volver a entrar | Siguen en la base anterior, que no se ha tocado. Al entrar de nuevo el mismo vigilante se traspasan |
+| El proceso muere tras volver a entrar y antes de usar la cola | Se pierden: solo estaban en memoria y la base anterior ya se ha borrado |
+| Se invalida la clave con pendientes | Se pierden con la base, igual que los registros |
 
-Si la clave se invalida solo se pierde la copia local de registros, que también
-está en el servidor.
+Si la clave se invalida se pierde la copia local de registros, que también está
+en el servidor, y los fichajes que no se hubieran enviado. Es el precio de que no
+queden datos que nadie pueda abrir: el vigilante debe repetir esos fichajes.
 
 ### 2.6 Antes y después
 
@@ -135,6 +194,7 @@ está en el servidor.
 | Usuario del vigilante | En claro en `sesion.xml` y en la base de datos | Dentro del paquete cifrado y en la base de datos cifrada | En memoria. Se sabe que hay sesión guardada porque el campo `datos` existe |
 | Registros de acceso | SQLite legible | SQLCipher, borrados al cerrar sesión | En memoria y en pantalla con la sesión abierta. El borrado no es seguro en la memoria flash |
 | Contraseña de la base de datos | No existía | 32 bytes aleatorios dentro del paquete cifrado | En memoria mientras la sesión está abierta |
+| Fichajes sin red | No existían | SQLCipher en `fichajes_pendientes`, separados por vigilante y borrados con la base | En memoria durante el traspaso tras un 401. La hora del terminal la puede falsear quien lo controle: el servidor pone la suya |
 | Logcat | Contraseña, token, `Authorization` y registros | Método, ruta, código y tamaño en depuración; nada del interceptor en publicación | El tamaño de las respuestas permite análisis de tráfico |
 | Copias de seguridad | `allowBackup="true"` y reglas vacías | Desactivadas y todo excluido | — |
 
@@ -148,6 +208,22 @@ privilegios de administrador (`adb root`), después de entrar como `ana`:
   `token` ni `Bearer`.
 - El `logcat` completo del inicio de sesión (vaciado antes de entrar) no tiene
   la contraseña, el token, `Authorization`, `Bearer` ni ninguna línea de OkHttp.
+
+Comprobado también con la cola de fichajes sin red, con la variante de
+depuración de `feature/qr-register` en el emulador del grupo auditor
+(`LabAccess_Auditor_API36`, con `adb root`). Después de entrar como `ana`,
+cortar la red (modo avión), leer con la cámara el QR de `E000101` y pulsar
+«Guardar fichaje sin conexión», la lista marca «1 fichaje pendiente de enviar»:
+
+- `labaccess.db` sigue sin empezar por `SQLite format 3` y `sqlite3` responde
+  «file is not a database». Ni en ella ni en `-wal`, `-shm` o `sesion.xml`
+  aparecen el código `E000101`, el usuario, el nombre de la tabla, `hora_local`
+  ni la fecha, ni en UTF-8 ni en UTF-16.
+- Al volver la red, «Recargar» envía el pendiente: el servidor responde 201, la
+  lista muestra «Entrada · E000101 (diferido, hora local: …)» y el contador
+  desaparece.
+- En el `logcat` el código solo aparece en las líneas del interceptor de OkHttp
+  (la ruta `GET /api/empleados/E000101`), que en publicación no se añade (2.4).
 
 ### 2.7 Qué queda fuera
 
@@ -199,6 +275,14 @@ El backend se arranca en TLS desde su carpeta:
 PUERTO=8080 CERT=cert.pem CLAVE=clave.pem python3 servidor.py
 ```
 
+Los endpoints añadidos para el fichaje con QR pasan por el mismo cliente
+(`datos/ApiServicio.kt`, `ClienteRed`) y la misma política HTTPS anclada a
+`https://10.0.2.2:8080/`, sin modificar los pines ni `network_security_config.xml`:
+
+- **`GET /api/empleados/{codigo}`**: consulta los datos de la credencial (`nombre`, `departamento`, `autorizado`, `dentro`). Exige `Authorization: Bearer <token>`, valida en el servidor el formato `^E[0-9]{6}$` y devuelve errores genéricos (`404` tanto si el código no existe como si el formato no es válido).
+- **`POST /api/fichajes`**: registra la entrada o la salida (`{"codigo", "hora_local"}`). Exige `Authorization: Bearer <token>`, deriva el vigilante exclusivamente del token, comprueba `autorizado` (`403` si no procede), decide `ENTRADA` o `SALIDA` y asigna la hora del servidor; cuando llega `hora_local` desde la cola sin red, marca el fichaje como diferido y conserva `hora_recepcion`.
+- **Fallo de anclaje frente a falta de red:** en `datos/Repositorio.kt`, una `SSLException` (certificado no anclado o error TLS) no se encola nunca como fichaje pendiente, a diferencia de una caída de red (`IOException`).
+
 ### 3.3 Decisión sobre el anclaje en producción
 
 > Borrador de redacción, pendiente de la votación del grupo (P3.2 6.2).
@@ -238,13 +322,15 @@ con otra clave tampoco pasa.
 | Credenciales en tránsito | Visibles en el proxy, en claro por HTTP | Cifradas con TLS y ancladas | Visibles para quien modifique la aplicación o controle el terminal |
 | Token de sesión | Visible en cada petición | Cifrado en el canal | Igual que las credenciales |
 | Registros de acceso | Visibles en las respuestas | Cifrados en el canal | Igual que las credenciales |
+| Datos de empleado (`GET /api/empleados/{codigo}`) | No existían | Cifrados en el mismo canal HTTPS anclado con token `Bearer` | Quien modifique la aplicación o controle el terminal, o cualquier vigilante con token válido que conozca el código |
+| Fichajes (`POST /api/fichajes`) | No existían | Cifrados en el mismo canal HTTPS anclado; vigilante derivado del token y hora fijada en el servidor | Quien controle el terminal puede alterar `hora_local` en un fichaje diferido (el servidor registra `hora_recepcion` y lo marca como diferido) o reutilizar un QR copiado (apartado 5) |
 | Metadatos de la conexión | Visibles: ruta, tamaños y horarios | Se ocultan rutas y contenido | Dirección del servidor, tamaño y momento de cada petición |
-| Autorización del servidor | Sin comprobar la propiedad | Igual | El servidor sigue entregando registros ajenos a cualquier token válido: cifrar el canal no lo toca (apartado 5) |
+| Autorización del servidor | Sin comprobar la propiedad | Igual en los endpoints heredados; `POST /api/fichajes` sí exige `autorizado` y deriva el vigilante del token | El servidor sigue entregando registros ajenos en `GET /api/elementos/{id}` a cualquier token válido: cifrar el canal no lo toca (apartado 5) |
 
 ### 3.6 Lo que el canal no protege
 
 - **La autorización del servidor.** `GET /api/elementos/{id}` devuelve registros de otros vigilantes y `GET /api/admin/usuarios` no comprueba el rol. Quien tenga un token válido lo consigue por un canal perfectamente cifrado.
-- **El propio terminal.** El anclaje impide la intercepción con un proxy, pero no el análisis de quien controla el dispositivo: puede modificar la aplicación o leer su memoria.
+- **El propio terminal.** El anclaje impide la intercepción con un proxy, pero no el análisis de quien controla el dispositivo: puede modificar la aplicación, leer su memoria o declarar una `hora_local` manipulada en un fichaje diferido (por eso el servidor conserva su propia `hora_recepcion` y lo marca como diferido).
 - **El análisis de tráfico.** El tamaño y el momento de cada petición siguen siendo visibles.
 
 ### 3.7 Cómo entra el grupo auditor
@@ -293,14 +379,14 @@ dispositivos.
 | El artefacto publicado no declara `android:debuggable` | Cumplido | El manifiesto fusionado de `release` no lo lleva. Se confirma desde dentro: la medida del apartado 4.7 distingue la release de la variante de depuración |
 | El artefacto publicado no lleva anclas de confianza de laboratorio | Cumplido | Ver 3.1: la release solo confía en las autoridades del sistema; `cert_laboratorio.pem` y `<debug-overrides>` viven en `src/debug` |
 | Ningún componente innecesario está exportado | Cumplido | Exportados: `MainActivity` (lanzador y enlace profundo, necesarios) y `ProfileInstallReceiver`, que trae `profileinstaller` y exige el permiso `DUMP`, que solo tienen el shell y el sistema. El resto (`InitializationProvider`, `MetadataHolderService` de CameraX, `MultiInstanceInvalidationService` de Room) lleva `exported="false"`. Ver 4.2 |
-| Cada permiso tiene justificación en una frase | Cumplido | Ver 4.3. `ACCESS_NETWORK_STATE`, que entraba con CameraX a través de `media3-common` sin uso nuestro, se retira con `tools:node="remove"`. Comprobado en el emulador sin el permiso: el lector abre la cámara, lee un QR válido y abre su registro, y rechaza uno ajeno |
+| Cada permiso tiene justificación en una frase | Cumplido | Ver 4.3. `ACCESS_NETWORK_STATE`, que entraba con CameraX a través de `media3-common` sin uso nuestro, se retira con `tools:node="remove"`. Comprobado en el emulador sin el permiso: el lector abre la cámara, lee un QR válido y rechaza uno ajeno (prueba de P3.3, con el QR del detalle; se repite con la credencial del fichaje) |
 | El manifiesto fusionado del artefacto se ha revisado entero | Cumplido | `app/build/intermediates/merged_manifest/release/.../AndroidManifest.xml` con `manifest-merger-release-report.txt` para saber de dónde viene cada línea |
-| Las entradas por Intent y enlace profundo se validan y se han probado con datos anómalos | Cumplido | `ui/EntradaExterna.kt` es el único sitio que decide qué es un identificador válido, para el enlace profundo y para el QR. 6 pruebas unitarias (`EntradaExternaTest.kt`) y dos rondas de enlaces anómalos en el emulador sin ningún cierre. Ver 4.4 |
+| Las entradas por Intent y enlace profundo se validan y se han probado con datos anómalos | Cumplido | `ui/EntradaExterna.kt` es el único sitio que decide qué es válido: el identificador del enlace profundo, el código de empleado del QR y el de la ruta interna de la credencial. 7 pruebas unitarias (`EntradaExternaTest.kt`) y dos rondas de enlaces anómalos en el emulador sin ningún cierre. Ver 4.4 |
 | Ningún componente reenvía Intents sin comprobar destino | Cumplido | La aplicación no reenvía ningún Intent recibido. El único que crea es `ACTION_APPLICATION_DETAILS_SETTINGS` con `package:` de la propia aplicación (lector QR, si el permiso se denegó para siempre). El QR no lanza Intents: navega dentro del grafo |
 | Los testigos de acción son inmutables y con destino explícito | No aplica | No hay ningún `PendingIntent` en el código (`grep -rn PendingIntent app/src/main/java` vacío): ni notificaciones, ni alarmas, ni widgets |
 | Las copias de seguridad están controladas, en las dos versiones de las reglas | Cumplido | `allowBackup="false"` y todo excluido en `data_extraction_rules.xml` (Android 12+) y `backup_rules.xml` (11 y anteriores). Ver 2.4 |
 | No hay registros con información sensible en la versión publicada | Cumplido, con una excepción declarada | `datos/Registro.kt` solo escribe `d`, `i` y `w` con `BuildConfig.DEBUG`; el interceptor de OkHttp ni se añade en la release y R8 lo elimina (0 apariciones de `HttpLoggingInterceptor` en `mapping.txt`). Excepción deliberada: la medida de resiliencia escribe con `Log` en publicación (4.7) |
-| Las pantallas sensibles no aparecen en la vista de recientes | Cumplido | La lista y el detalle, las dos pantallas que muestran quién entró y cuándo, usan `VentanaSegura()` (`FLAG_SECURE`): no salen en recientes ni admiten capturas (las dos, comprobadas en el emulador con la release: captura en negro en la lista, en el detalle, al volver a la lista y en la miniatura de recientes). El resto (acceso, puerta biométrica, lector QR) no muestra datos de terceros y sigue permitiendo capturas. `VentanaSegura` cuenta las pantallas que la piden para que, al pasar de una a otra, la que sale no quite la marca a la que entra |
+| Las pantallas sensibles no aparecen en la vista de recientes | Cumplido | La lista y el detalle, las dos pantallas que muestran quién entró y cuándo, y la de la credencial leída con el QR (nombre y departamento del empleado) usan `VentanaSegura()` (`FLAG_SECURE`): no salen en recientes ni admiten capturas (las dos, comprobadas en el emulador con la release: captura en negro en la lista, en el detalle, al volver a la lista y en la miniatura de recientes). El resto (acceso, puerta biométrica y la vista de la cámara del lector) no muestra datos de terceros y sigue permitiendo capturas. `VentanaSegura` cuenta las pantallas que la piden para que, al pasar de una a otra, la que sale no quite la marca a la que entra |
 | El portapapeles y las notificaciones se han revisado, aunque sea para declarar que no aplican | No aplica | Ver 4.5: no hay ninguna API de portapapeles ni de notificaciones, ni `POST_NOTIFICATIONS` en el manifiesto fusionado. La contraseña usa `PasswordVisualTransformation`, que en Compose no deja copiar ni cortar |
 | Las dependencias tienen versión fija y están inventariadas | Cumplido | 24 declaradas, 178 módulos en el classpath de publicación, ninguna versión abierta. Inventario en [inventario_dependencias.md](inventario_dependencias.md) y resumen en 4.6 |
 | La reducción de código está activa y cada regla de conservación tiene su motivo escrito | Cumplido | R8 activo para toda la aplicación (sin `packageScope`). Tres reglas propias, cada una con su motivo en `app/src/main/keepRules/reglas.keep`; R8 aplicó 118 `-keep` en total. Ver 4.6 |
@@ -327,7 +413,7 @@ el manifiesto.
 | Permiso | Origen | Justificación |
 |---|---|---|
 | `INTERNET` | Nuestro | Hablar con el backend (inicio de sesión y registros), siempre por HTTPS anclado |
-| `CAMERA` | Nuestro | Leer el QR de la credencial del empleado en `ui/PantallaEscaner.kt`. Se pide solo al abrir el lector; si se deniega, el resto funciona y la pantalla lo explica. `uses-feature` con `required="false"`: se instala también en terminales sin cámara |
+| `CAMERA` | Nuestro | Leer el QR de la credencial del empleado en `ui/PantallaEscaner.kt` para registrar su entrada o su salida. Se pide solo al abrir el lector; si se deniega, el resto funciona y la pantalla lo explica. `uses-feature` con `required="false"`: se instala también en terminales sin cámara |
 | `USE_BIOMETRIC` | `androidx.biometric` | El diálogo biométrico que libera la clave del Keystore (apartado 2) |
 | `…DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | `androidx.core` | Permiso propio con `protectionLevel="signature"` que AndroidX usa para registrar receptores dinámicos no exportados. Solo lo tienen aplicaciones con nuestra firma |
 | `ACCESS_NETWORK_STATE` | `androidx.media3:media3-common`, vía `camera-view` → `camera-video` | **Retirado** con `tools:node="remove"`. Permiso normal (no peligroso) que media3 usa para observar el tipo de red al reproducir; el lector no reproduce vídeo y ninguna línea nuestra lo usa. Comprobado: desaparece del manifiesto fusionado y del paquete instalado, y en el artefacto reducido no queda ninguna llamada a `ConnectivityManager` ni `NetworkTypeObserver` (R8 ya había eliminado ese código). Comprobado en ejecución, con la release y sin el permiso: el lector leyó `appsegura://detalle/2` desde la cámara virtual del emulador y abrió el registro 2 (el backend recibió `GET /api/elementos/2`), y rechazó un QR ajeno con «Código no reconocido» |
@@ -343,31 +429,44 @@ contenido del QR se trata como entrada externa (4.4).
 
 ### 4.4 Entrada externa: enlace profundo y QR
 
-Hay dos puertas por las que llega un identificador de registro escrito por
-alguien que no es la aplicación: el enlace profundo `appsegura://detalle/{id}`,
-que puede invocar cualquier aplicación del terminal, y el QR, que cualquiera
-puede imprimir y poner delante de la cámara de la garita. Las dos pasan por
+Hay dos puertas por las que llega un dato escrito por alguien que no es la
+aplicación: el enlace profundo `appsegura://detalle/{id}`, que puede invocar
+cualquier aplicación del terminal, y el QR, que cualquiera puede imprimir y
+poner delante de la cámara de la garita. Las dos pasan por
 `ui/EntradaExterna.kt`:
 
 - **Enlace profundo.** `NavType.IntType` ya descarta lo que no es un entero, pero no el rango: `appsegura://detalle/-1` llegaba al servidor. Ahora `idRegistro()` rechaza todo lo que no sea positivo y la pantalla muestra «Registro no válido» sin hacer ninguna petición.
-- **QR.** Se acepta solo `appsegura://detalle/` seguido de 1 a 9 cifras sin signo ni ceros a la izquierda, comparado entero, con un máximo de 64 caracteres. Cualquier otra cosa (otra URL, otro esquema, texto, números fuera de rango) se descarta sin mostrarla ni registrarla, y el QR no lanza ningún Intent: navega dentro de la aplicación.
+- **QR.** Desde el fichaje con QR, el QR es la credencial de un empleado y solo lleva su código: se acepta solo `appsegura://credencial/` seguido de `E` y 6 cifras, comparado entero, con un máximo de 64 caracteres. Cualquier otra cosa (otra URL, otro esquema, el antiguo enlace del detalle, minúsculas, parámetros, cifras no ASCII) se descarta sin mostrarla ni registrarla, y el QR no lanza ningún Intent: navega dentro de la aplicación a la pantalla de la credencial.
+- **Ruta interna de la credencial.** `credencial/{codigo}` no tiene enlace profundo, así que ninguna otra aplicación puede abrir la pantalla de fichaje. Aun así, el código se vuelve a validar al llegar (`codigoEmpleado()`), como el identificador del detalle.
 
-Pruebas: 6 pruebas unitarias en `app/src/test/.../EntradaExternaTest.kt`, todas
-correctas: 3 de `EntradaExternaTest` sobre la validación y 3 de `LectorQrTest`,
-que generan un QR, lo decodifican con ZXing y lo pasan por la misma validación.
-Además, en el emulador las dos rondas de enlaces del material (un
-identificador válido, uno inexistente `999999`, `../../etc/passwd`, `-1` y un
-número de 20 cifras) sin ningún cierre; el `-1` ya no aparece en el registro del
-servidor.
+**Un QR válido no ficha nada.** La pantalla de la credencial pregunta al
+servidor quién es el dueño del código (nombre, departamento, si puede entrar y
+si está dentro) y muestra un botón que dice qué se va a registrar, «Registrar
+ENTRADA» o «Registrar SALIDA». El fichaje solo se envía cuando el vigilante lo
+confirma, después de comprobar que la persona que tiene delante es la de la
+pantalla. Si el servidor dice que no está autorizada, no se ofrece el botón.
+Tras registrar, el botón desaparece, de modo que un segundo toque no ficha dos
+veces. Sin red no se puede saber quién es: la pantalla lo dice y permite
+guardar el fichaje en la cola cifrada para enviarlo después, y entonces es el
+servidor quien lo acepta o lo rechaza.
 
-Lo que esto **no** hace: decidir si el registro pertenece a este vigilante. Eso
-es autorización y vive en el servidor (riesgo 6).
+Pruebas: 7 pruebas unitarias en `app/src/test/.../EntradaExternaTest.kt`, todas
+correctas: 4 de `EntradaExternaTest` sobre la validación (enlace profundo,
+código de empleado de la ruta interna, QR válido y una veintena de QR anómalos)
+y 3 de `LectorQrTest`, que generan un QR, lo decodifican con ZXing y lo pasan
+por la misma validación. Además, en el emulador las dos rondas de enlaces del
+material (un identificador válido, uno inexistente `999999`,
+`../../etc/passwd`, `-1` y un número de 20 cifras) sin ningún cierre; el `-1`
+ya no aparece en el registro del servidor.
+
+Lo que esto **no** hace: decidir si el registro pertenece a este vigilante ni si
+el empleado puede entrar. Eso es autorización y vive en el servidor (riesgo 6).
 
 ### 4.5 Las cinco fugas que no se cierran cifrando
 
 | Fuga | Estado | Cómo se ha comprobado |
 |---|---|---|
-| Pantalla: vista de recientes y capturas | Cerrada en la lista y en el detalle | `VentanaSegura()` pone `FLAG_SECURE` en las dos pantallas con registros y lo quita al salir de la última. En el emulador, el detalle sale en blanco en recientes |
+| Pantalla: vista de recientes y capturas | Cerrada en la lista, el detalle y la credencial | `VentanaSegura()` pone `FLAG_SECURE` en las dos pantallas con registros y en la de la credencial leída con el QR, y lo quita al salir de la última. En el emulador, el detalle sale en blanco en recientes |
 | Registros de la versión publicada | Cerrada, con la excepción de la medida de resiliencia | `Log.*` sustituido por `Registro.*`; el interceptor de red solo se añade en depuración y no está en el artefacto |
 | Copias de seguridad | Cerrada | Apartado 2.4 |
 | Portapapeles | No aplica | `grep` de `ClipboardManager`, `setPrimaryClip`, `LocalClipboard` y `SelectionContainer` vacío. Ningún texto de la aplicación se puede seleccionar, y el campo de contraseña usa `PasswordVisualTransformation`, que en Compose desactiva copiar y cortar |
@@ -449,8 +548,11 @@ registra, no bloquea.**
 4. **El borrado de ficheros no es seguro a nivel físico**, aunque lo borrado ya estaba cifrado.
 5. **No se ha comprobado si la clave está respaldada por hardware.**
 6. **El servidor no comprueba la autorización.** `GET /api/elementos/{id}` devuelve registros de otros vigilantes y `GET /api/admin/usuarios` no comprueba el rol. Además guarda las contraseñas sin resumen ni sal. Es el backend común de la asignatura y no se ha modificado; la aplicación no puede compensarlo.
-7. **El contenido de un QR lo escribe cualquiera.** El permiso de cámara ya está justificado: en P3.3 se implementó el lector de credenciales (4.3). Quien imprima un QR y lo ponga delante del terminal solo consigue abrir el detalle de un identificador válido, igual que con el enlace profundo (4.4); todo lo demás se descarta sin mostrarlo. El permiso `ACCESS_NETWORK_STATE` que traía CameraX por `media3-common` se ha retirado (4.3).
+7. **El contenido de un QR lo escribe cualquiera.** El permiso de cámara está justificado por el lector de credenciales (4.3). Quien imprima un QR y lo ponga delante del terminal solo consigue que la aplicación pregunte al servidor por un código de empleado con el formato correcto; todo lo demás se descarta sin mostrarlo (4.4). El QR no ficha nada sin que el vigilante lo confirme. El permiso `ACCESS_NETWORK_STATE` que traía CameraX por `media3-common` se ha retirado (4.3).
 8. **La ofuscación no oculta lo esencial.** El modelo de datos, la dirección del servidor, la ruta del enlace profundo, los textos de la interfaz y la medida de resiliencia se leen en el artefacto reducido (4.6 y 4.7). Se acepta porque ningún secreto depende de que no se lean.
 9. **`FLAG_SECURE` no protege de todo.** Lista y detalle no salen en recientes ni en capturas, pero se pueden fotografiar con otro teléfono y un servicio de accesibilidad lee el texto sin pasar por la imagen.
 10. **Portapapeles: no aplica hoy.** Ningún texto de la aplicación se puede seleccionar ni copiar, y el campo de contraseña no deja copiar ni cortar (4.5). El riesgo aparecería si alguien añade un `SelectionContainer` o un botón de copiar en la lista o el detalle: cualquier aplicación en primer plano o el teclado podrían leer lo copiado. Una funcionalidad así tendría que marcar el contenido como sensible (`EXTRA_IS_SENSITIVE`) o no existir.
 11. **Notificaciones: no aplica hoy.** La aplicación no publica notificaciones ni declara `POST_NOTIFICATIONS` (4.5). Si se añadieran, por ejemplo para avisar de una entrada, no podrían llevar el nombre ni la hora en la pantalla de bloqueo (`VISIBILITY_PRIVATE` o `SECRET`), y cualquier `PendingIntent` tendría que ser inmutable y con destino explícito.
+12. **Una credencial QR se puede fotografiar y reutilizar.** El QR es estático y solo lleva el código del empleado: quien lo copie puede presentarlo como si fuera suyo. Se acepta porque el fichaje no es automático: el vigilante ve en pantalla el nombre y el departamento que da el servidor, y tiene que confirmar con la persona delante. Además, el servidor comprueba que el empleado está autorizado y deja registrado qué vigilante hizo cada fichaje y cuándo. Lo que no cubre es un vigilante que confirme sin mirar; un QR con caducidad o firmado por el servidor lo evitaría, a costa de que la credencial deje de ser una tarjeta impresa.
+13. **Los fichajes sin red pueden perderse antes de enviarse.** Viven en la base cifrada de la sesión (2.3), así que se borran con ella: si el vigilante sale con pendientes (la aplicación avisa antes), si se invalida la clave, si tras un 401 entra otro vigilante, o si el proceso muere justo después de volver a entrar y antes de usar la cola. En esos casos el fichaje hay que repetirlo. Se acepta porque la alternativa es guardarlos fuera de la sesión, sin la huella o a nombre de nadie, y que el siguiente turno pueda leerlos o enviarlos con su token. Tras un 401, si vuelve a entrar el mismo vigilante, no se pierden: pasan a su base nueva (2.3 y 2.5). Durante ese traspaso están en memoria, como el resto de secretos de la sesión (riesgo 2).
+14. **La hora de un fichaje sin red la declara el terminal.** Quien controle el terminal puede cambiar su reloj. Por eso el servidor guarda su propia hora de recepción, que es la que cuenta, junto a la declarada, y marca el fichaje como diferido: la diferencia entre las dos queda a la vista de quien revise los registros.

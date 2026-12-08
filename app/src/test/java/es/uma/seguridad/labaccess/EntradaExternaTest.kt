@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** P3.3: las dos puertas de entrada (enlace profundo y QR) con datos anómalos. */
+/** P3.3 y fichaje con QR: las dos puertas de entrada (enlace profundo y QR) con datos anómalos. */
 class EntradaExternaTest {
 
     @Test
@@ -17,9 +17,16 @@ class EntradaExternaTest {
     }
 
     @Test
+    fun navegacion_codigoEmpleado() {
+        assertEquals("E000101", EntradaExterna.codigoEmpleado("E000101"))
+        listOf(null, "", "e000101", "E00010", "E0001011", "E00010a", "E000101 ", "../E000101", "E٠٠٠١٠١")
+            .forEach { assertNull("Debería rechazar: $it", EntradaExterna.codigoEmpleado(it)) }
+    }
+
+    @Test
     fun qr_credencialValida() {
-        assertEquals(2, EntradaExterna.idDesdeQr("appsegura://detalle/2"))
-        assertEquals(999999999, EntradaExterna.idDesdeQr("appsegura://detalle/999999999"))
+        assertEquals("E000101", EntradaExterna.codigoDesdeQr("appsegura://credencial/E000101"))
+        assertEquals("E999999", EntradaExterna.codigoDesdeQr("appsegura://credencial/E999999"))
     }
 
     @Test
@@ -27,24 +34,27 @@ class EntradaExternaTest {
         listOf(
             null,
             "",
-            "2",
-            "appsegura://detalle/",
-            "appsegura://detalle/0",
-            "appsegura://detalle/-1",
-            "appsegura://detalle/02",
-            "appsegura://detalle/1234567890",          // fuera de rango
-            "appsegura://detalle/99999999999999999999",
-            "appsegura://detalle/../../etc/passwd",
-            "appsegura://detalle/2?token=x",
-            "appsegura://detalle/2 ",
-            " appsegura://detalle/2",
-            "APPSEGURA://DETALLE/2",
-            "appsegura://detalle/2\nappsegura://detalle/3",
-            "https://example.com/detalle/2",
-            "intent://detalle/2#Intent;scheme=appsegura;end",
-            "appsegura://detalle/٢",                    // cifra árabe-índica
-            "appsegura://detalle/" + "1".repeat(100),
-        ).forEach { assertNull("Debería rechazar: $it", EntradaExterna.idDesdeQr(it)) }
+            "E000101",                                   // solo el código, sin enlace
+            "appsegura://credencial/",
+            "appsegura://credencial/E00010",             // 5 cifras
+            "appsegura://credencial/E0001011",           // 7 cifras
+            "appsegura://credencial/e000101",            // minúscula
+            "appsegura://credencial/000101",
+            "appsegura://credencial/E-00101",
+            "appsegura://detalle/2",                     // el QR ya no abre el detalle
+            "appsegura://credencial/../../etc/passwd",
+            "appsegura://credencial/E000101?fichar=1",
+            "appsegura://credencial/E000101#x",
+            "appsegura://credencial/E000101/",
+            "appsegura://credencial/E000101 ",
+            " appsegura://credencial/E000101",
+            "APPSEGURA://CREDENCIAL/E000101",
+            "appsegura://credencial/E000101\nappsegura://credencial/E000102",
+            "https://example.com/credencial/E000101",
+            "intent://credencial/E000101#Intent;scheme=appsegura;end",
+            "appsegura://credencial/E٠٠٠١٠١",             // cifras árabe-índicas
+            "appsegura://credencial/E" + "1".repeat(100),
+        ).forEach { assertNull("Debería rechazar: $it", EntradaExterna.codigoDesdeQr(it)) }
     }
 }
 
@@ -57,19 +67,20 @@ class LectorQrTest {
         return ByteArray(lado * lado) { i -> if (matriz.get(i % lado, i / lado)) 0 else -1 }
     }
 
-    private fun leer(texto: String): Int? {
+    private fun leer(texto: String): String? {
         val lado = 480
         val leido = es.uma.seguridad.labaccess.ui.decodificarQr(fotograma(texto, lado), lado, lado, lado)
-        return EntradaExterna.idDesdeQr(leido)
+        return EntradaExterna.codigoDesdeQr(leido)
     }
 
     @Test
-    fun credencialValida_abreSuRegistro() = assertEquals(2, leer("appsegura://detalle/2"))
+    fun credencialValida_daElCodigoDelEmpleado() = assertEquals("E000101", leer("appsegura://credencial/E000101"))
 
     @Test
     fun qrAjeno_seRechaza() {
         assertNull(leer("https://example.com/phish"))
-        assertNull(leer("appsegura://detalle/../../etc/passwd"))
+        assertNull(leer("appsegura://credencial/../../etc/passwd"))
+        assertNull(leer("appsegura://detalle/2"))
     }
 
     @Test

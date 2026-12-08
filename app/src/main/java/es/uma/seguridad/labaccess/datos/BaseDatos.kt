@@ -59,10 +59,72 @@ interface RegistroAccesoDao {
     suspend fun borrarDe(vigilante: String)
 }
 
-@Database(entities = [RegistroAccesoEntidad::class], version = 1, exportSchema = false)
+/**
+ * [Fichaje con QR · Nacho] Un fichaje hecho sin red, a la espera de enviarse.
+ *
+ * Vive en la MISMA base cifrada con SQLCipher que los registros, así que hereda
+ * todo lo de P3.1: la contraseña sólo existe tras la huella, y el fichero se
+ * borra al cerrar sesión, al invalidarse la clave y al iniciar otra sesión.
+ *
+ * Guarda lo mínimo para reenviarlo: el código de la credencial y la hora del
+ * terminal. Ni el nombre del empleado (sin red no se conoce) ni el token.
+ * La hora local es solo un dato declarado: la que cuenta la pone el servidor
+ * al recibirlo (hora_recepcion) y lo marca como diferido.
+ */
+@Entity(tableName = "fichajes_pendientes")
+data class FichajePendienteEntidad(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val vigilante: String,
+    val codigo: String,
+    @ColumnInfo(name = "hora_local") val horaLocal: String
+)
+
+@Dao
+interface FichajePendienteDao {
+
+    @Insert
+    suspend fun insertar(fichaje: FichajePendienteEntidad)
+
+    @Insert
+    suspend fun insertarTodos(fichajes: List<FichajePendienteEntidad>)
+
+    /** Los de un vigilante, del más antiguo al más reciente (orden de llegada). */
+    @Query("SELECT * FROM fichajes_pendientes WHERE vigilante = :vigilante ORDER BY id ASC")
+    suspend fun pendientesDe(vigilante: String): List<FichajePendienteEntidad>
+
+    /**
+     * La misma consulta, bloqueante. Solo para el traspaso de SesionLocal, que
+     * corre dentro de guardarSesion() (en el hilo de E/S del repositorio) y no
+     * es una función suspend.
+     */
+    @Query("SELECT * FROM fichajes_pendientes WHERE vigilante = :vigilante ORDER BY id ASC")
+    fun pendientesDeAhora(vigilante: String): List<FichajePendienteEntidad>
+
+    @Query("DELETE FROM fichajes_pendientes WHERE id = :id")
+    suspend fun quitar(id: Long)
+
+    @Query("SELECT COUNT(*) FROM fichajes_pendientes WHERE vigilante = :vigilante")
+    suspend fun cuantos(vigilante: String): Int
+}
+
+/*
+ * [Fichaje con QR · Nacho] Versión 2: añade fichajes_pendientes.
+ *
+ * Migración DESTRUCTIVA a propósito. La base es una caché que ya se borra en
+ * cada inicio y cierre de sesión, y su contraseña cambia con cada sesión: una
+ * base de la versión 1 no se podría abrir de todos modos. Reconstruirla vacía
+ * es lo mismo que pasaría al entrar.
+ */
+@Database(
+    entities = [RegistroAccesoEntidad::class, FichajePendienteEntidad::class],
+    version = 2,
+    exportSchema = false
+)
 abstract class BaseDatos : RoomDatabase() {
 
     abstract fun registroAccesoDao(): RegistroAccesoDao
+
+    abstract fun fichajePendienteDao(): FichajePendienteDao
 
     companion object {
 
@@ -97,6 +159,7 @@ abstract class BaseDatos : RoomDatabase() {
                         NOMBRE_FICHERO
                     )
                         .openHelperFactory(SupportOpenHelperFactory(contrasena))
+                        .fallbackToDestructiveMigration(dropAllTables = true)
                         .build()
                         .also { instancia = it }
                 }

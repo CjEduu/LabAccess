@@ -115,7 +115,16 @@ class SesionLocal private constructor(contexto: Context) : AlmacenSesion {
      * del vigilante anterior se destruye antes.
      */
     override fun guardarSesion(token: String, usuario: String) {
+        prepararTraspaso(usuario)
         BaseDatos.cerrarYBorrar(contextoApp)
+        /*
+         * [Fichaje con QR · Nacho] El paquete de la sesión anterior se retira ya,
+         * no cuando se proteja la nueva. Apunta a una base que acaba de
+         * borrarse; si se dejara y el proceso muriera antes de la huella, al
+         * volver se desbloquearía la sesión vieja contra una base que no le
+         * corresponde.
+         */
+        preferencias.edit().remove(CLAVE_DATOS).commit()
         olvidarClaveBd()
         tokenEnMemoria = token
         usuarioEnMemoria = usuario
@@ -217,12 +226,83 @@ class SesionLocal private constructor(contexto: Context) : AlmacenSesion {
         _estado.value = Estado.SIN_SESION
     }
 
+    /* ----------------------------------------------------------------------
+       [Fichaje con QR · Nacho] TRASPASO DE LA COLA TRAS UN 401
+
+       Cada inicio de sesión borra la base y estrena contraseña (relevo de
+       turno). Si el servidor caduca el token y el MISMO vigilante vuelve a
+       entrar, sus fichajes sin enviar no deben perderse: se leen de la base
+       vieja, mientras aún tenemos su contraseña en memoria, se guardan en
+       memoria y ColaFichajesRoom los escribe en la base nueva en su primer
+       uso. Si entra OTRO vigilante, se pierden (documento de diseño, 2.5).
+       También se pierden si el proceso muere entre ese nuevo inicio de sesión
+       y su primer uso de la cola: solo viven en memoria.
+       ---------------------------------------------------------------------- */
+
+    private val cerrojoTraspaso = Any()
+    private var traspasoVigilante: String? = null
+    private var traspasoPendientes: List<FichajePendiente> = emptyList()
+
+    private fun prepararTraspaso(usuarioNuevo: String) {
+        val claveAnterior = claveBdEnMemoria?.copyOf()
+        val mismoVigilante = usuarioEnMemoria == usuarioNuevo && claveAnterior != null
+        synchronized(cerrojoTraspaso) {
+            val previos =
+                if (traspasoVigilante == usuarioNuevo) traspasoPendientes else emptyList()
+            val deLaBase =
+                if (mismoVigilante) leerPendientes(claveAnterior!!, usuarioNuevo) else emptyList()
+            traspasoPendientes = previos + deLaBase
+            traspasoVigilante = if (traspasoPendientes.isEmpty()) null else usuarioNuevo
+        }
+        claveAnterior?.fill(0)
+    }
+
+    private fun leerPendientes(clave: ByteArray, vigilante: String): List<FichajePendiente> =
+        try {
+            BaseDatos.abrir(contextoApp, clave)
+                .fichajePendienteDao()
+                .pendientesDeAhora(vigilante)
+                .map { FichajePendiente(0, it.codigo, it.horaLocal) }
+        } catch (e: Exception) {
+            // Sin contenido: ni códigos ni horas en el registro.
+            Registro.w(ETIQUETA, "No se ha podido traspasar la cola: ${e.javaClass.simpleName}")
+            emptyList()
+        }
+
+    /** Entrega UNA vez los pendientes traspasados, y solo a su vigilante. */
+    fun tomarTraspaso(vigilante: String): List<FichajePendiente> =
+        synchronized(cerrojoTraspaso) {
+            if (traspasoVigilante != vigilante) return emptyList()
+            val entregados = traspasoPendientes
+            traspasoPendientes = emptyList()
+            traspasoVigilante = null
+            entregados
+        }
+
+    /** Devuelve a memoria un traspaso que no se ha podido escribir en la base nueva. */
+    fun devolverTraspaso(vigilante: String, pendientes: List<FichajePendiente>) {
+        synchronized(cerrojoTraspaso) {
+            val previos = if (traspasoVigilante == vigilante) traspasoPendientes else emptyList()
+            traspasoPendientes = pendientes + previos
+            traspasoVigilante = vigilante
+        }
+    }
+
+    private fun descartarTraspaso() {
+        synchronized(cerrojoTraspaso) {
+            traspasoPendientes = emptyList()
+            traspasoVigilante = null
+        }
+    }
+
     /* ---------------------------------------------------------------------- */
 
     private fun olvidarSecretos() {
         tokenEnMemoria = null
         usuarioEnMemoria = null
         olvidarClaveBd()
+        // Salir o perder la clave borra también lo que esperaba traspaso.
+        descartarTraspaso()
     }
 
     /** Sobrescribe la contraseña en memoria antes de soltarla (mejor esfuerzo). */

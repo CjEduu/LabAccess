@@ -86,6 +86,59 @@ data class Perfil(
 )
 
 /* --------------------------------------------------------------------------
+   FICHAJE CON QR (contrato común, docs/plan_fichaje_qr.md)
+
+   El QR de la credencial lleva solo el código del empleado
+   (appsegura://credencial/E000101). Con él se consulta quién es y se registra
+   su entrada o su salida. El servidor decide si es ENTRADA o SALIDA y pone la
+   hora; el vigilante sale del token, nunca del cuerpo.
+   -------------------------------------------------------------------------- */
+
+/** Respuesta de GET /api/empleados/{codigo}. */
+@Serializable
+data class Empleado(
+    val codigo: String = "",
+    val nombre: String = "",
+    val departamento: String = "",
+    val autorizado: Boolean = false,
+    /** true si su último fichaje fue una entrada: el siguiente será una salida. */
+    val dentro: Boolean = false
+)
+
+/**
+ * Cuerpo de POST /api/fichajes.
+ *
+ * horaLocal es null en un fichaje normal. Solo se rellena al enviar un fichaje
+ * que se quedó en la cola por falta de red ("AAAA-MM-DD HH:MM", hora del
+ * terminal), y el servidor lo marca como diferido.
+ */
+@Serializable
+data class PeticionFichaje(
+    val codigo: String,
+    @SerialName("hora_local") val horaLocal: String? = null
+)
+
+/** Respuesta de POST /api/fichajes. tipo es "ENTRADA" o "SALIDA". */
+@Serializable
+data class Fichaje(
+    val id: Int = 0,
+    val codigo: String = "",
+    val nombre: String = "",
+    val tipo: String = "",
+    @SerialName("fecha_hora") val fechaHora: String = "",
+    val diferido: Boolean = false
+)
+
+/** Lo que devuelve el repositorio al fichar. */
+sealed interface ResultadoFichaje {
+    /** El servidor lo ha registrado. */
+    data class Registrado(val fichaje: Fichaje) : ResultadoFichaje
+
+    /** No había red: se ha guardado cifrado en la cola y se enviará después. */
+    data class Pendiente(val codigo: String) : ResultadoFichaje
+}
+
+/* --------------------------------------------------------------------------
    ESTADOS DE LA INTERFAZ
 
    Una clase sellada: el compilador conoce TODAS las variantes posibles, así
@@ -122,4 +175,10 @@ sealed interface MotivoError {
     data object CredencialesNoValidas : MotivoError
     data object SesionCaducada : MotivoError
     data object Desconocido : MotivoError
+
+    /** Fichaje: el código no corresponde a ningún empleado (404). */
+    data object CredencialDesconocida : MotivoError
+
+    /** Fichaje: el empleado existe pero no tiene acceso a la sala (403). */
+    data object NoAutorizado : MotivoError
 }

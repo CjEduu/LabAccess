@@ -1,6 +1,7 @@
 package es.uma.seguridad.labaccess.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.navigation.NavType
@@ -11,6 +12,7 @@ import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import es.uma.seguridad.labaccess.VistaModelo
 import es.uma.seguridad.labaccess.modelo.EstadoUi
+import es.uma.seguridad.labaccess.modelo.MotivoError
 
 /**
  * Navegación entre pantallas. ESTÁ TERMINADA: no hace falta tocarla en P2.2.
@@ -31,6 +33,7 @@ fun Navegacion(
     val estadoLogin by vistaModelo.estadoLogin.collectAsState()
     val estadoLista by vistaModelo.estadoLista.collectAsState()
     val estadoDetalle by vistaModelo.estadoDetalle.collectAsState()
+    val pendientes by vistaModelo.pendientes.collectAsState()
 
     NavHost(navController = navController, startDestination = inicio) {
 
@@ -47,9 +50,27 @@ fun Navegacion(
         }
 
         composable("lista") {
+            /*
+             * Fichaje con QR: al llegar a la lista se intenta enviar la cola sin
+             * red. sincronizar() usa el token y el usuario de la sesión abierta,
+             * así que solo salen los pendientes de este vigilante; los de otro no
+             * existen, porque la base cifrada se borra al cerrar sesión y al
+             * entrar otro vigilante.
+             */
+            LaunchedEffect(Unit) { vistaModelo.sincronizar() }
             PantallaLista(
                 estado = estadoLista,
-                onRecargar = { vistaModelo.cargarRegistros() },
+                pendientes = pendientes,
+                onVolverAEntrar = {
+                    vistaModelo.volverAEntrar()
+                    navController.navigate("login") {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                    }
+                },
+                onRecargar = {
+                    vistaModelo.sincronizar()
+                    vistaModelo.cargarRegistros()
+                },
                 onSalir = {
                     vistaModelo.salir()
                     navController.navigate("login") {
@@ -64,14 +85,72 @@ fun Navegacion(
         // [P3.3] Lector QR: la función que justifica el permiso de cámara.
         composable("escaner") {
             PantallaEscaner(
-                onCodigoValido = { identificador ->
+                onCodigoValido = { codigo ->
                     // Navegación INTERNA: el QR no lanza ningún Intent. El
                     // escáner sale de la pila para no volver a leer el mismo código.
-                    navController.navigate("detalle/$identificador") {
-                        popUpTo("escaner") { inclusive = true }
+                    // Solo la primera lectura navega: mientras se cambia de
+                    // pantalla la cámara puede entregar otra, y apilaría una
+                    // segunda credencial. La pila queda siempre lista → credencial.
+                    if (navController.currentDestination?.route == "escaner") {
+                        navController.navigate("credencial/$codigo") {
+                            popUpTo("lista")
+                        }
                     }
                 },
                 onVolver = { navController.popBackStack() }
+            )
+        }
+
+        /*
+         * Fichaje con QR (contrato común, docs/plan_fichaje_qr.md). Solo se
+         * llega desde el lector: esta ruta NO tiene enlace profundo, para que
+         * ninguna otra aplicación pueda abrir la pantalla de fichaje. El código
+         * se vuelve a validar al llegar, como el identificador del detalle.
+         */
+        composable(
+            route = "credencial/{codigo}",
+            arguments = listOf(navArgument("codigo") { type = NavType.StringType })
+        ) { entrada ->
+            val codigo = EntradaExterna.codigoEmpleado(entrada.arguments?.getString("codigo"))
+            val estadoEmpleado by vistaModelo.estadoEmpleado.collectAsState()
+            val estadoFichaje by vistaModelo.estadoFichaje.collectAsState()
+
+            /*
+             * Sesión: si el servidor rechaza el token (401) al consultar o al
+             * fichar, no se ficha nada ni se encola, y se vuelve al login, como
+             * en la lista. Sin salir(): la sesión local no se cierra, para que
+             * los pendientes pasen a la sesión nueva si vuelve a entrar el mismo
+             * vigilante. Si entra otro, se borran sin enviarse con su token.
+             */
+            val sesionCaducada = (estadoEmpleado as? EstadoUi.Error)?.motivo == MotivoError.SesionCaducada ||
+                (estadoFichaje as? EstadoUi.Error)?.motivo == MotivoError.SesionCaducada
+            LaunchedEffect(sesionCaducada) {
+                if (sesionCaducada) {
+                    vistaModelo.volverAEntrar()
+                    navController.navigate("login") {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                    }
+                }
+            }
+
+            PantallaCredencial(
+                codigo = codigo,
+                estadoEmpleado = estadoEmpleado,
+                estadoFichaje = estadoFichaje,
+                onConsultar = { vistaModelo.consultarEmpleado(it) },
+                onFichar = { vistaModelo.fichar(it) },
+                onEscanearOtra = {
+                    vistaModelo.limpiarFichaje()
+                    // El lector queda siempre encima de la lista: al volver no
+                    // reaparece la credencial de otra persona con su botón de fichar.
+                    navController.navigate("escaner") {
+                        popUpTo("lista")
+                    }
+                },
+                onVolver = {
+                    vistaModelo.limpiarFichaje()
+                    navController.popBackStack()
+                }
             )
         }
 

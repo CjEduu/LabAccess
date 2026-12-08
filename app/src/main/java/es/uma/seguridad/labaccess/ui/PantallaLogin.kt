@@ -160,5 +160,7 @@ private fun textoDeError(motivo: MotivoError): String = when (motivo) {
     MotivoError.SinConexion -> "No se ha podido conectar. Inténtalo de nuevo."
     MotivoError.CredencialesNoValidas -> "Usuario o contraseña incorrectos."
     MotivoError.SesionCaducada -> "La sesión ha caducado. Vuelve a entrar."
-    MotivoError.Desconocido -> "Ha ocurrido un error. Inténtalo de nuevo."
+    MotivoError.Desconocido,
+    MotivoError.CredencialDesconocida,
+    MotivoError.NoAutorizado -> "Ha ocurrido un error. Inténtalo de nuevo."
 }
